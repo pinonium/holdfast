@@ -1,78 +1,124 @@
 import Phaser from 'phaser';
-import { TUNING } from '../../tuning';
+import { TUNING, type EnemyKind } from '../../tuning';
 import { WIDTH, COLORS } from '../../core/screen';
-import { flash, pop } from '../../core/juice';
-import { rampT, lerp } from './ramp';
+import { flash, pop, floatText } from '../../core/juice';
+import { makeLook } from './looks';
+
+type RunnerPhase = 'walk' | 'windup' | 'sprint';
 
 export interface Enemy {
-  shape: Phaser.GameObjects.Arc;
+  kind: EnemyKind;
+  root: Phaser.GameObjects.Container;
+  body: Phaser.GameObjects.Shape;
+  bar?: Phaser.GameObjects.Rectangle; // shield bar; removed once broken
+  color: number;
+  radius: number;
   hp: number;
   speed: number;
-  radius: number;
-  color: number;
-  gateDamage: number;
+  phase: RunnerPhase;
+  phaseLeft: number;
+  vx: number;
 }
 
-/** Spawns enemy circles at the top, walks them down, reports gate hits. */
+export type HitResult = 'blocked' | 'hit' | 'killed';
+
+/** All enemies on the field: movement, runner sprints, shields, gate hits. */
 export class Enemies {
   readonly list: Enemy[] = [];
-  private untilSpawn = 0.6; // short grace before the first one
 
-  constructor(private scene: Phaser.Scene, private onGateHit: (dmg: number) => void) {}
+  constructor(
+    private scene: Phaser.Scene,
+    private speedMult: number,
+    private onGateHit: (e: Enemy) => void,
+  ) {}
 
-  update(dt: number, progress: number): void {
-    this.untilSpawn -= dt;
-    if (this.untilSpawn <= 0) {
-      const t = rampT(progress);
-      this.spawn(progress);
-      if (Math.random() < lerp(0, TUNING.doubleSpawnChanceEnd, t)) this.spawn(progress);
-      this.untilSpawn = lerp(TUNING.spawnIntervalStart, TUNING.spawnIntervalEnd, t);
-    }
+  spawn(kind: EnemyKind): void {
+    const r = TUNING[kind].radius;
+    const x = Phaser.Math.Between(r + 14, WIDTH - r - 14);
+    const look = makeLook(this.scene, kind, x, -r);
+    this.list.push({
+      kind,
+      ...look,
+      hp: TUNING[kind].hp,
+      speed: TUNING[kind].speed * this.speedMult * Phaser.Math.FloatBetween(0.92, 1.08),
+      phase: 'walk',
+      phaseLeft: TUNING.runnerWalkSec * Phaser.Math.FloatBetween(0.5, 1.2),
+      vx: 0,
+    });
+  }
+
+  update(dt: number): void {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const e = this.list[i];
-      e.shape.y += e.speed * dt;
-      if (e.shape.y + e.radius >= TUNING.gateY) {
-        this.onGateHit(e.gateDamage);
-        pop(this.scene, e.shape.x, TUNING.gateY - e.radius, e.radius, e.color);
-        this.remove(i);
+      if (e.kind === 'runner') this.runner(e, dt);
+      else e.root.y += e.speed * dt;
+      if (e.root.y + e.radius >= TUNING.gateY) {
+        this.onGateHit(e);
+        pop(this.scene, e.root.x, TUNING.gateY - e.radius, e.radius, e.color);
+        this.remove(e);
       }
     }
   }
 
-  /** Apply damage. Returns true if the enemy died. */
-  damage(e: Enemy, amount: number): boolean {
+  /** Runner: walk, freeze and blink (the tell), then sprint at an angle. */
+  private runner(e: Enemy, dt: number): void {
+    e.phaseLeft -= dt;
+    if (e.phase === 'walk') {
+      e.root.y += e.speed * dt;
+      if (e.phaseLeft <= 0) {
+        e.phase = 'windup';
+        e.phaseLeft = TUNING.runnerWindup;
+      }
+    } else if (e.phase === 'windup') {
+      e.body.setFillStyle(Math.floor(e.phaseLeft * 14) % 2 ? COLORS.white : e.color);
+      e.root.x += Math.sin(e.phaseLeft * 80) * 0.8; // jitter
+      if (e.phaseLeft <= 0) {
+        e.body.setFillStyle(e.color);
+        e.phase = 'sprint';
+        e.phaseLeft = TUNING.runnerSprintSec;
+        e.vx = Phaser.Math.FloatBetween(-0.45, 0.45) * TUNING.runnerSprintSpeed;
+      }
+    } else {
+      const s = TUNING.runnerSprintSpeed * this.speedMult;
+      e.root.y += s * dt;
+      e.root.x = Phaser.Math.Clamp(e.root.x + e.vx * dt, e.radius, WIDTH - e.radius);
+      if (e.phaseLeft <= 0) {
+        e.phase = 'walk';
+        e.phaseLeft = TUNING.runnerWalkSec;
+      }
+    }
+  }
+
+  /** Apply an arrow hit. `strong` = full draw or hot arrow (breaks shields). */
+  damage(e: Enemy, amount: number, strong: boolean): HitResult {
+    if (e.bar) {
+      if (!strong) {
+        flash(this.scene, e.bar, COLORS.shieldBar, TUNING.hitFlashMs);
+        floatText(this.scene, e.root.x, e.root.y - e.radius - 8, 'BLOCKED', '#cfd6e0', 14);
+        return 'blocked';
+      }
+      e.bar.destroy();
+      e.bar = undefined;
+    }
     e.hp -= amount;
     if (e.hp > 0) {
-      flash(this.scene, e.shape, e.color, TUNING.hitFlashMs);
-      e.shape.y -= 6; // tiny knockback so hits feel solid
-      return false;
+      flash(this.scene, e.body, e.color, TUNING.hitFlashMs);
+      e.root.y -= 6; // tiny knockback
+      return 'hit';
     }
-    pop(this.scene, e.shape.x, e.shape.y, e.radius, e.color);
-    this.remove(this.list.indexOf(e));
-    return true;
+    pop(this.scene, e.root.x, e.root.y, e.radius, e.color);
+    this.remove(e);
+    return 'killed';
   }
 
-  private spawn(progress: number): void {
-    const t = rampT(progress);
-    const bruteChance = progress < TUNING.bruteFirstAt ? 0 : lerp(TUNING.bruteChanceStart, TUNING.bruteChanceEnd, t);
-    const brute = Math.random() < bruteChance;
-    const radius = brute ? TUNING.bruteRadius : TUNING.gruntRadius;
-    const color = brute ? COLORS.brute : COLORS.grunt;
-    const x = Phaser.Math.Between(radius + 12, WIDTH - radius - 12);
-    const shape = this.scene.add.circle(x, -radius, radius, color);
-    this.list.push({
-      shape,
-      radius,
-      color,
-      hp: brute ? TUNING.bruteHp : TUNING.gruntHp,
-      speed: brute ? TUNING.bruteSpeed : lerp(TUNING.gruntSpeedStart, TUNING.gruntSpeedEnd, t) * Phaser.Math.FloatBetween(0.9, 1.1),
-      gateDamage: brute ? TUNING.bruteGateDamage : TUNING.gruntGateDamage,
-    });
+  clear(): void {
+    while (this.list.length) this.remove(this.list[0]);
   }
 
-  private remove(i: number): void {
+  private remove(e: Enemy): void {
+    const i = this.list.indexOf(e);
     if (i < 0) return;
-    this.list[i].shape.destroy();
+    e.root.destroy();
     this.list.splice(i, 1);
   }
 }

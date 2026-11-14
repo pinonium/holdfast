@@ -1,32 +1,42 @@
 import Phaser from 'phaser';
-import { WIDTH, COLORS } from '../../core/screen';
+import { TUNING } from '../../tuning';
+import { WIDTH, HEIGHT, COLORS, FONT } from '../../core/screen';
+import { punch } from '../../core/juice';
+import type { Run } from './run';
 
 const BAR_W = WIDTH - 40;
 
-/** Gate HP bar and night timer. */
+/** Gate HP bar, night label, score, and streak multiplier. */
 export class Hud {
   private bar: Phaser.GameObjects.Rectangle;
-  private timer: Phaser.GameObjects.Text;
+  private hpText: Phaser.GameObjects.Text;
+  private score: Phaser.GameObjects.Text;
+  private mult: Phaser.GameObjects.Text;
+  private lastMult = 1;
 
-  constructor(scene: Phaser.Scene, y: number) {
+  constructor(private scene: Phaser.Scene, run: Run) {
+    const y = HEIGHT - 30;
     scene.add.rectangle(20, y, BAR_W, 14, 0x000000, 0.5).setOrigin(0, 0.5);
     this.bar = scene.add.rectangle(20, y, BAR_W, 14, COLORS.hpGood).setOrigin(0, 0.5);
-    this.timer = scene.add
-      .text(WIDTH / 2, 36, '', { fontFamily: 'system-ui, sans-serif', fontSize: '40px', color: '#e6e6e6', fontStyle: 'bold' })
-      .setOrigin(0.5)
-      .setDepth(10);
+    this.hpText = scene.add.text(20, y - 22, '', { fontFamily: FONT, fontSize: '13px', color: '#9aa0aa' }).setOrigin(0, 0.5);
+    const style = { fontFamily: FONT, fontSize: '16px', color: '#e6e6e6', fontStyle: 'bold' };
+    scene.add.text(14, 64, `NIGHT ${run.night}`, style).setDepth(30);
+    this.score = scene.add.text(WIDTH - 14, 64, '', style).setOrigin(1, 0).setDepth(30);
+    this.mult = scene.add
+      .text(WIDTH - 14, 86, '', { ...style, fontSize: '22px', color: '#ffe066' })
+      .setOrigin(1, 0)
+      .setDepth(30);
+    this.refresh(run);
   }
 
-  setHp(frac: number): void {
-    const f = Math.max(0, frac);
+  refresh(run: Run): void {
+    const f = Math.max(0, run.hp / TUNING.gateHp);
     this.bar.width = BAR_W * f;
     this.bar.setFillStyle(f > 0.35 ? COLORS.hpGood : COLORS.hpBad);
-  }
-
-  setTimeLeft(seconds: number): void {
-    const s = Math.max(0, Math.ceil(seconds));
-    this.timer.setText(String(s));
-    this.timer.setColor(s <= 10 ? '#ff6b5e' : '#e6e6e6');
-    this.timer.setScale(s <= 10 && seconds % 1 > 0.8 ? 1.15 : 1); // heartbeat in the last 10s
+    this.hpText.setText(`GATE ${Math.max(0, Math.round(run.hp))}`);
+    this.score.setText(String(run.score));
+    this.mult.setText(run.mult > 1 ? `x${run.mult}` : '');
+    if (run.mult > this.lastMult) punch(this.scene, this.mult, 1.6);
+    this.lastMult = run.mult;
   }
 }

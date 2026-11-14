@@ -1,6 +1,10 @@
-# Holdfast: One Night
+# Holdfast
 
-Hold the gate for 90 seconds. Tap or click to shoot. That's the whole game, for now.
+Hold the gate, night after night. Damage carries over; each night is harder. How far can you get?
+
+**Play:** hold to draw, release to shoot. Full draw (bow turns gold) flies fast, pierces a line
+of enemies, and breaks shields. Quiver holds 6. Empty: tap when the marker crosses the gold for an
+instant reload and a hot (orange) quiver; miss and you jam. Tap the ground to reload early.
 
 ## Run it
 ```
@@ -8,16 +12,16 @@ npm install
 npm run dev        # open the URL it prints; on a phone, use the Network URL on the same wifi
 npm run build      # static build in dist/ (relative paths, works on any static host)
 ```
-Shortcut for testing the end of the night: add `?night=5` to the URL.
+Start on a later night for testing: add `?night=3` to the URL.
 
 ## Tweak it
-Every gameplay number is in `src/tuning.ts`, one line each with a comment.
-Save the file and the game reloads. Good first knobs:
-- Too hard: raise `gateHp` or `fireCooldown` down, or `spawnIntervalEnd` up.
-- Too easy: lower `spawnIntervalEnd`, raise `gruntSpeedEnd` or `bruteChanceEnd`.
-- Calm start, brutal end: raise `rampCurve`. Steady climb: set it to 1.
+- Every gameplay number is in `src/tuning.ts` (one commented line each).
+- What spawns each night is in `src/eras/wall/waves.ts` (a short list per night).
+- Too hard: raise `gateHp`, `repairBetweenNights`, or widen `sweetStart`..`sweetEnd`.
+- Too easy: raise `nightSpeedStep`, lower wave `gap`s, add enemies to waves.
 
 ## Where things are
-- `src/eras/wall/` this game (scene, enemies, bow and arrows, HUD, end screen)
-- `src/core/` small shared helpers (screen size, tap input, screen juice)
-- `scripts/playtest.mjs` headless bot playtest + screenshots (`npm run playtest` with `npm run preview -- --port 4173` running)
+- `src/eras/wall/` the game: scene flow, enemies, bow, quiver, waves, HUD, cards, run/score
+- `src/core/` small shared helpers (screen, input, juice, localStorage)
+- `scripts/playtest.mjs` headless bot playtest + screenshots:
+  `npm run preview -- --port 4173` in one shell, `npm run playtest` in another

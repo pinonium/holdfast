@@ -1,9 +1,30 @@
 import Phaser from 'phaser';
 
+export interface PressHandlers {
+  down: (x: number, y: number) => void;
+  move: (x: number, y: number) => void;
+  up: (x: number, y: number) => void;
+}
+
 /**
- * Tap/click anywhere. Calls back with the point in game coordinates.
- * Works the same for mouse and touch (Phaser unifies both as pointers).
+ * Press / drag / release anywhere, mouse or touch. Only the first finger counts,
+ * so a stray second touch can't cancel or double-fire a shot.
  */
-export function onTap(scene: Phaser.Scene, cb: (x: number, y: number) => void): void {
-  scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => cb(p.worldX, p.worldY));
+export function onPress(scene: Phaser.Scene, h: PressHandlers): void {
+  let active: number | null = null;
+  scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+    if (active !== null) return;
+    active = p.id;
+    h.down(p.worldX, p.worldY);
+  });
+  scene.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+    if (p.id === active) h.move(p.worldX, p.worldY);
+  });
+  const release = (p: Phaser.Input.Pointer) => {
+    if (p.id !== active) return;
+    active = null;
+    h.up(p.worldX, p.worldY);
+  };
+  scene.input.on('pointerup', release);
+  scene.input.on('pointerupoutside', release);
 }
