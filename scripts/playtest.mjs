@@ -1,15 +1,17 @@
 // Headless bot playtest. Usage: npm run preview -- --port 4173 (in another shell), then npm run playtest
 // Bots: spam (click as fast as possible), sloppy (quick taps, bad reload timing), decent (full draws, leads, good reloads).
+// Shop strategies (same decent aim): hero = spends all gold on hero cards; builder = builds and upgrades defenses.
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 
 const BASE = process.argv[2] ?? 'http://localhost:4173/';
 const CHROME = process.env.CHROME ?? '/usr/bin/google-chrome';
-const RUNS = (process.env.RUNS ?? 'spam,spam,sloppy,sloppy,decent,decent,decent').split(',');
+const RUNS = (process.env.RUNS ?? 'builder,builder,builder,hero,hero,hero').split(',');
 mkdirSync('shots', { recursive: true });
 
 const browser = await chromium.launch({ executablePath: CHROME, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 2 };
+const MAX_NIGHT = Number(process.env.MAX_NIGHT ?? 12); // stop a run that gets this far
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const noise = (n) => (Math.random() + Math.random() + Math.random() - 1.5) * 1.4 * n;
 
@@ -42,6 +44,37 @@ const SKILL = {
   sloppy: { react: 330, hold: 120, aim: 22, reload: 'random', leadT: 0 },
   decent: { react: 160, hold: 'full', aim: 8, reload: 'good', leadT: 0.45 },
 };
+SKILL.hero = SKILL.builder = SKILL.decent;
+
+const CARD_PREF = ['quick', 'pierce', 'quiver', 'crit', 'steady', 'mason'];
+// Builder: two archers flanking the hero, a bolt tower, then upgrades, then spikes.
+// Each step = [slot, kind, target level 1-3]; steps are tried in order every Day until gold runs out.
+const BUILD_PLAN = [[1, 'archer', 1], [2, 'archer', 1], [0, 'bolt', 1], [1, 'archer', 2], [2, 'archer', 2], [3, 'spikes', 1], [0, 'bolt', 2], [1, 'archer', 3], [2, 'archer', 3], [3, 'spikes', 2], [0, 'bolt', 3], [3, 'spikes', 3]];
+
+/** Day screen: pick a card (and maybe buy defenses), then press the real Done button. */
+async function shop(b, strategy) {
+  const p = b.page;
+  await p.evaluate(({ strategy, CARD_PREF, BUILD_PLAN }) => {
+    const d = window.holdfast.day;
+    const s = window.holdfast.state();
+    const best = () => {
+      const o = d.offers();
+      if (s.hp < 55 && o.includes('mason')) return o.indexOf('mason');
+      return o.map((id, i) => [CARD_PREF.indexOf(id), i]).sort((a, b) => a[0] - b[0])[0][1];
+    };
+    d.pick(best());
+    if (strategy === 'hero') {
+      for (let i = 0; i < 3; i++) d.pick(i);
+    } else if (strategy === 'builder') {
+      for (const [slot, kind, level] of BUILD_PLAN) {
+        const cur = window.holdfast.state().slots[slot];
+        const have = cur ? Number(cur.slice(-1)) : 0;
+        if (have >= level) continue;
+        if (!d.build(slot, kind)) break;
+      }
+    }
+  }, { strategy, CARD_PREF, BUILD_PLAN });
+}
 
 async function tryReload(b, s, k) {
   if (k.reload === 'mash') return b.tap(225, 400);
@@ -49,7 +82,8 @@ async function tryReload(b, s, k) {
     await sleep(200 + Math.random() * 1100);
     return b.tap(225, 400);
   }
-  if (s.reloadPos >= 0.58 && s.reloadPos <= 0.66 && Math.random() < 0.85) return b.tap(225, 400);
+  const mid = (s.sweet[0] + s.sweet[1]) / 2;
+  if (Math.abs(s.reloadPos - mid) < 0.03 && Math.random() < 0.85) return b.tap(225, 400);
 }
 
 /** Plays until the run ends. `hooks.onState` can take screenshots. */
@@ -59,7 +93,16 @@ async function play(b, kind, hooks = {}) {
   while (true) {
     let s = await b.state();
     if (hooks.onState) await hooks.onState(s);
-    if (s.phase === 'over') return { ...s, shots };
+    if (s.phase === 'over' || s.night > MAX_NIGHT) return { ...s, shots };
+    if (s.phase === 'day') {
+      if (hooks.onDay) await hooks.onDay(s);
+      await shop(b, kind);
+      if (hooks.afterShop) await hooks.afterShop(s);
+      await sleep(300);
+      await b.touchTap(225, 560); // the real Done button
+      await sleep(400);
+      continue;
+    }
     if (s.phase === 'card' || s.phase === 'paused') {
       if (hooks.onCard && (await hooks.onCard(s))) return { ...s, shots };
       await sleep(600);
@@ -67,14 +110,16 @@ async function play(b, kind, hooks = {}) {
       continue;
     }
     if (s.reloading) { await tryReload(b, s, k); await sleep(k.reload === 'good' ? 15 : k.react); continue; }
-    const t = lowest(s.enemies);
+    // Shields and brutes first once they're close-ish, otherwise whatever is nearest the gate.
+    const heavy = s.enemies.filter((e) => (e.shield || e.kind === 'brute') && e.y > 250);
+    const t = kind === 'hero' || kind === 'builder' ? lowest(heavy.length ? heavy : s.enemies) : lowest(s.enemies);
     if (!t) {
-      if (kind === 'decent' && s.ammo < 4) await b.tap(225, 760); // reload during a breather
+      if (SKILL[kind] === SKILL.decent && s.ammo < 4) await b.tap(225, 760); // reload during a breather
       await sleep(100);
       continue;
     }
     // Decent bot picks the right shot: quick taps for close soft targets, full draws for shields, brutes, far ones.
-    const quick = kind === 'decent' && !t.shield && t.kind !== 'brute' && t.y > 430;
+    const quick = SKILL[kind] === SKILL.decent && !t.shield && t.kind !== 'brute' && t.y > 430;
     if (quick) {
       const p = lead(t, 0.25);
       await b.down(p.x + noise(k.aim), p.y + noise(k.aim));
@@ -121,32 +166,39 @@ await Promise.all(
   RUNS.map(async (kind, i) => {
     const b = await open();
     const fps = [];
-    const hpLog = [];
-    let tookMid = false, tookReload = false, tookCard = false;
+    const perNight = []; // kill split per night: [hero, defense]
+    let tookRing = false, tookDay = false, tookLate = false;
     const s = await play(b, kind, {
       onState: async (st) => {
         if (st.phase === 'night') fps.push(st.fps);
-        if (i === 4 && !tookMid && st.wave >= 1 && st.ammo >= 3 && !st.reloading && st.enemies.length >= 5) { tookMid = true; await shot(b, 'mid-night'); }
-        if (i === 2 && !tookReload && st.reloading && st.reloadPos > 0.25 && st.reloadPos < 0.5) { tookReload = true; await shot(b, 'active-reload'); }
+        if (i === 3 && !tookRing && st.reloading && st.reloadPos > 0.2 && st.reloadPos < 0.45) {
+          tookRing = true;
+          await shot(b, 'reload-ring');
+        }
+        if (i === 0 && !tookLate && st.night >= 5 && st.enemies.length >= 8 && st.slots.filter(Boolean).length >= 3) {
+          tookLate = true;
+          await shot(b, 'late-night-defenses');
+        }
       },
-      onCard: async (st) => {
-        if (st.night > 1 && hpLog.length < st.night - 1) hpLog.push(Math.round(st.hp));
-        if (i === 4 && !tookCard && st.night === 2) { tookCard = true; await sleep(700); await shot(b, 'between-nights'); }
-        return false;
+      onDay: async (st) => {
+        if (perNight.length < st.night - 1) perNight.push(`${st.nightKills.hero}/${st.nightKills.defense}`);
+        console.error(`  [${kind}-${i}] day ${st.night - 1}: gate ${Math.round(st.hp)} gold ${st.gold} slots ${st.slots.join(',')}`);
+      },
+      afterShop: async (st) => {
+        if (i === 0 && !tookDay && st.night >= 3) {
+          tookDay = true;
+          await sleep(200);
+          await shot(b, 'day-screen');
+        }
       },
     });
     await sleep(800);
     await shot(b, `run-over-${kind}-${i}`);
-    if (i === 0) {
-      // Retry and die idle, so the run-over card shows the earlier record.
-      await b.touchTap(225, 400);
-      await b.page.waitForFunction(() => window.holdfast.state().phase === 'over', null, { timeout: 120000 });
-      await sleep(800);
-      await shot(b, 'run-over-with-best');
-    }
     const avgFps = Math.round(fps.reduce((a, c) => a + c, 0) / Math.max(1, fps.length));
-    console.error(JSON.stringify({ bot: kind, fellOnNight: s.night, score: s.score }));
-    results.push({ bot: kind, fellOnNight: s.night, nightsHeld: s.night - 1, gateAfterEachNight: hpLog, score: s.score, shots: s.shots, avgFps, errors: b.errors });
+    const total = s.kills.hero + s.kills.defense;
+    const r = { bot: kind, fellOnNight: s.night, score: s.score, defenseKillShare: Math.round((100 * s.kills.defense) / Math.max(1, total)) + '%', heroSlashDefenseKillsPerNight: perNight.join(' '), slots: s.slots.join(','), perks: JSON.stringify(s.perks), avgFps, errors: b.errors };
+    console.error(JSON.stringify(r));
+    results.push(r);
   }),
 );
 

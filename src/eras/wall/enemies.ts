@@ -18,6 +18,7 @@ export interface Enemy {
   phase: RunnerPhase;
   phaseLeft: number;
   vx: number;
+  slow: number; // speed multiplier this frame (spikes lower it; resets every frame)
 }
 
 export type HitResult = 'blocked' | 'hit' | 'killed';
@@ -29,6 +30,7 @@ export class Enemies {
   constructor(
     private scene: Phaser.Scene,
     private speedMult: number,
+    private hpMult: number,
     private onGateHit: (e: Enemy) => void,
   ) {}
 
@@ -39,19 +41,21 @@ export class Enemies {
     this.list.push({
       kind,
       ...look,
-      hp: TUNING[kind].hp,
+      hp: Math.max(1, Math.round(TUNING[kind].hp * this.hpMult)),
       speed: TUNING[kind].speed * this.speedMult * Phaser.Math.FloatBetween(0.92, 1.08),
       phase: 'walk',
       phaseLeft: TUNING.runnerWalkSec * Phaser.Math.FloatBetween(0.5, 1.2),
       vx: 0,
+      slow: 1,
     });
   }
 
   update(dt: number): void {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const e = this.list[i];
-      if (e.kind === 'runner') this.runner(e, dt);
-      else e.root.y += e.speed * dt;
+      if (e.kind === 'runner') this.runner(e, dt * e.slow);
+      else e.root.y += e.speed * e.slow * dt;
+      e.slow = 1;
       if (e.root.y + e.radius >= TUNING.gateY) {
         this.onGateHit(e);
         pop(this.scene, e.root.x, TUNING.gateY - e.radius, e.radius, e.color);
@@ -89,9 +93,9 @@ export class Enemies {
     }
   }
 
-  /** Apply an arrow hit. `strong` = full draw or hot arrow (breaks shields). */
-  damage(e: Enemy, amount: number, strong: boolean): HitResult {
-    if (e.bar) {
+  /** Apply a hit. `strong` breaks shields; `underShield` (spikes) skips the shield entirely. */
+  damage(e: Enemy, amount: number, strong: boolean, underShield = false): HitResult {
+    if (e.bar && !underShield) {
       if (!strong) {
         flash(this.scene, e.bar, COLORS.shieldBar, TUNING.hitFlashMs);
         floatText(this.scene, e.root.x, e.root.y - e.radius - 8, 'BLOCKED', '#cfd6e0', 14);

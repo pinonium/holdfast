@@ -1,5 +1,6 @@
-import { TUNING } from '../../tuning';
+import { TUNING, type DefenseKind } from '../../tuning';
 import { load, save } from '../../core/store';
+import { heroStats, type HeroStats, type Perks, type PerkId } from './perks';
 
 const BEST_KEY = 'holdfast.best';
 
@@ -8,13 +9,26 @@ export interface Best {
   score: number;
 }
 
-/** One run = a chain of nights. Gate HP and score carry over between nights. */
+export interface Built {
+  kind: DefenseKind;
+  level: number; // 0-based index into the tuning arrays
+}
+
+export type Owner = 'hero' | 'defense';
+
+/** One run = a chain of nights. Gate HP, gold, cards, defenses and score carry over. */
 export class Run {
   night = 1;
   hp: number = TUNING.gateHp;
   score = 0;
+  gold = 0;
   streak = 0;
   bestStreak = 0;
+  perks: Perks = {};
+  slots: (Built | null)[] = TUNING.slotsX.map(() => null);
+  kills: Record<Owner, number> = { hero: 0, defense: 0 };
+  nightKills: Record<Owner, number> = { hero: 0, defense: 0 };
+  hero: HeroStats = heroStats({});
 
   get mult(): number {
     return Math.min(TUNING.maxMult, 1 + Math.floor(this.streak / TUNING.streakPerMult));
@@ -24,7 +38,19 @@ export class Run {
     return this.night - 1;
   }
 
-  /** Arrow landed on something. Returns the points added. */
+  /** Share of all kills made by defenses, 0..100. */
+  get defenseShare(): number {
+    const t = this.kills.hero + this.kills.defense;
+    return t ? Math.round((100 * this.kills.defense) / t) : 0;
+  }
+
+  addPerk(id: PerkId): void {
+    if (id === 'mason') this.hp = Math.min(TUNING.gateHp, this.hp + TUNING.masonRepair);
+    else this.perks[id] = (this.perks[id] ?? 0) + 1;
+    this.hero = heroStats(this.perks);
+  }
+
+  /** Hero arrow landed. Returns points added. */
   hit(points: number): number {
     this.streak++;
     this.bestStreak = Math.max(this.bestStreak, this.streak);
@@ -33,7 +59,17 @@ export class Run {
     return p;
   }
 
-  /** Bonus for one arrow killing several. Returns points added. */
+  kill(owner: Owner, gold: number): void {
+    this.kills[owner]++;
+    this.nightKills[owner]++;
+    this.gold += gold;
+  }
+
+  /** Defense kills score base points (no streak multiplier). */
+  defensePoints(points: number): void {
+    this.score += points;
+  }
+
   multiKill(kills: number): number {
     const p = TUNING.multiKillBonus * (kills - 1) * this.mult;
     this.score += p;
@@ -51,6 +87,10 @@ export class Run {
     this.night++;
     this.hp = Math.min(TUNING.gateHp, this.hp + TUNING.repairBetweenNights);
     return bonus;
+  }
+
+  startNight(): void {
+    this.nightKills = { hero: 0, defense: 0 };
   }
 
   /** Save if this run beat the record. Returns the record before this run. */

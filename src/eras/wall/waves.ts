@@ -32,7 +32,7 @@ export function wavesForNight(n: number): Wave[] {
   const base = NIGHTS[Math.min(n, NIGHTS.length) - 1];
   const extra = Math.max(0, n - NIGHTS.length);
   const countMult = 1 + TUNING.nightCountStep * extra;
-  const gapMult = Math.max(0.5, 1 - TUNING.nightGapStep * extra);
+  const gapMult = Math.max(0.4, 1 - TUNING.nightGapStep * extra);
   return base.map((w) => ({
     gap: w.gap * gapMult,
     mix: Object.fromEntries(Object.entries(w.mix).map(([k, v]) => [k, Math.round((v ?? 0) * countMult)])),
@@ -51,4 +51,9 @@ export function waveDuration(w: Wave): number {
 /** Enemy speed multiplier for night n. */
 export function nightSpeed(n: number): number {
   return 1 + TUNING.nightSpeedStep * (n - 1);
+}
+
+/** Enemy HP multiplier for night n (only grows past the authored nights). */
+export function nightHp(n: number): number {
+  return 1 + TUNING.nightHpStep * Math.max(0, n - NIGHTS.length);
 }
