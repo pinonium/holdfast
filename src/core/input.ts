@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 
 export interface PressHandlers {
+  /** Return false to let this press go (e.g. it landed on a HUD button) without claiming the finger. */
+  accept?: (x: number, y: number) => boolean;
   down: (x: number, y: number) => void;
   move: (x: number, y: number) => void;
   up: (x: number, y: number) => void;
@@ -14,6 +16,7 @@ export function onPress(scene: Phaser.Scene, h: PressHandlers): void {
   let active: number | null = null;
   scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
     if (active !== null) return;
+    if (h.accept && !h.accept(p.worldX, p.worldY)) return;
     active = p.id;
     h.down(p.worldX, p.worldY);
   });

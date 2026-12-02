@@ -19,6 +19,7 @@ export interface Enemy {
   phaseLeft: number;
   vx: number;
   slow: number; // speed multiplier this frame (spikes lower it; resets every frame)
+  held: boolean; // locked in melee with the Champion this frame: stands and fights (resets every frame)
 }
 
 export type HitResult = 'blocked' | 'hit' | 'killed';
@@ -48,13 +49,15 @@ export class Enemies {
       phaseLeft: TUNING.runnerWalkSec * Phaser.Math.FloatBetween(0.5, 1.2),
       vx: 0,
       slow: 1,
+      held: false,
     });
   }
 
   update(dt: number): void {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const e = this.list[i];
-      if (e.kind === 'runner') this.runner(e, dt * e.slow);
+      if (e.held) e.held = false;
+      else if (e.kind === 'runner') this.runner(e, dt * e.slow);
       else e.root.y += e.speed * e.slow * dt;
       e.slow = 1;
       if (e.root.y + e.radius >= TUNING.gateY) {

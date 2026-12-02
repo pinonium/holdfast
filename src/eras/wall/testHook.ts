@@ -21,6 +21,10 @@ export function exposeForTests(s: WallScene): void {
       slots: s.run.slots.map((b) => (b ? `${b.kind}${b.level + 1}` : null)),
       timber: s.run.timber,
       sortieReady: s.run.canSortie(),
+      power: s.power,
+      champion: s.champion?.state() ?? (s.run.champ ? { name: s.run.champ.name, level: s.run.champ.level, pending: s.run.champ.pending, wounded: s.run.champ.wounded, kills: s.run.champ.kills, falls: s.run.champ.falls } : null),
+      canHire: s.run.canHireChamp,
+      levelUp: s.levelUp ? s.levelUp.offers : null,
       fps: Math.round(s.game.loop.actualFps),
       enemies: s.enemies.list.map((e) => ({
         x: e.root.x,
@@ -40,6 +44,21 @@ export function exposeForTests(s: WallScene): void {
       sortie: () => s.day?.sortie() ?? false,
       select: (slot: number) => s.day?.select(slot),
       done: () => s.day?.done(),
+      doneY: () => s.day?.doneY ?? 0,
+      names: () => s.day?.names ?? [],
+      hire: (i: number) => s.day?.hire(i) ?? false,
+      tend: () => s.day?.tend() ?? false,
+    },
+    levelPick: (i: number) => s.levelUp?.pick(i) ?? false,
+    rally: () => s.champion?.rally() ?? false,
+    debug: {
+      /** Wound the Champion on the field (screenshots / fall tests). */
+      hurtChampion: (n: number) => s.champion?.hurt(n) ?? false,
+      /** End the night now as if held: clears the field and the rest of the spawn list. */
+      skipNight: () => {
+        s.spawner.skipRest();
+        s.enemies.clear();
+      },
     },
   };
 }

@@ -22,6 +22,11 @@ export class Spawner {
     this.totalTime = at - TUNING.breatherSec;
   }
 
+  /** Test hook: drop everything still to come (the night ends once the field is clear). */
+  skipRest(): void {
+    this.queue.length = 0;
+  }
+
   /** Advance time; returns kinds to spawn this frame. */
   update(dt: number): EnemyKind[] {
     this.t += dt;

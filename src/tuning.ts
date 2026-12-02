@@ -97,6 +97,54 @@ export const TUNING = {
   sortieTimber: 12,
   sortieGoldCost: 80,
 
+  // --- Champion (hired on the Day screen; fights on the field in front of the wall) ---
+  champion: {
+    hireCost: 120,
+    hireMinNight: 4, // can be hired on the Day before this night (after Night 3 holds)
+    tendCost: 18, // Tend wounds at dawn costs this x level; skip it and the Champion rests a night
+    anchorX: 300, // where the Champion waits when the field is clear
+    anchorY: 560,
+    leash: 470, // fights no farther than this north of the gate (the wall's archers cover the rest)
+    bodyR: 14,
+    moveSpeed: 190,
+    reach: 10, // swing reach beyond touching
+    damage: 2, // per swing; swings break shields
+    swingSec: 0.8,
+    dmgPerLevel: 0.25, // every level adds a little swing damage on top of picks
+    hp: 40,
+    hpPerLevel: 6,
+    engageMax: 3, // at most this many enemies stop to fight the Champion; the rest walk past
+    engagePad: 6, // contact range beyond touching
+    strikeSec: 1, // engaged enemies strike this often
+    strike: { grunt: 3, runner: 3, shield: 4, brute: 9 },
+    xpOwnPer: 1, // XP per enemy point/10 for own kills (grunt 1, runner 2, shield 2.5, brute 6)
+    xpShare: 0.18, // share of that XP from everyone else's kills
+    xpBase: 16, // XP for level 2; each level after needs xpGrowth times more
+    xpGrowth: 1.35,
+    maxLevel: 8,
+    // level-up picks (per stack)
+    mightPlus: 1, // Might: + swing damage
+    swiftMult: 0.85, // Swift: swing interval x this
+    vigorPlus: 15, // Vigor: + max HP
+    cleaveR: [44, 56, 68], // Cleave: swings also hit enemies this close to the target
+    cleaveDmg: 0.5, // ...for this share of the damage
+    bannerRange: 150, // Banner: wall defenses within this many px (sideways) fire faster
+    bannerMult: [0.88, 0.78, 0.7], // their reload x this
+    bulwarkMult: [0.8, 0.65, 0.5], // Bulwark: damage taken x this
+    furyMult: [0.8, 0.65, 0.5], // Fury: Rally cooldown x this
+    // Rally (button in the strip below the gate)
+    rallyCooldown: 18,
+    rallyPulse: 3, // seconds the order lasts
+    rallyReachPlus: 100, // can chase this far beyond the leash
+    rallySpeedMult: 3,
+    rallySlams: 3,
+    rallySlamGap: 0.22,
+    rallySlamR: 60,
+    rallySlamMult: 1.5, // slam damage x swing damage
+    rallyKnock: 34,
+    rallyBtn: { x: 392, y: 772, w: 104, h: 50 }, // bottom-right thumb zone, below the gate
+  },
+
   // --- Feel ---
   gateShake: 0.012,
   gateShakeMs: 140,

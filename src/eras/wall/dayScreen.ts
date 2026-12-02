@@ -5,6 +5,8 @@ import { PERKS, rollOffers, type PerkId } from './perks';
 import { DEF_INFO, DEF_COLOR } from './defenseLooks';
 import { sortieReadyText, sortieTeaser } from './narrative';
 import type { Run } from './run';
+import { rollNames } from './championStats';
+import { drawChampRow } from './dayChampion';
 
 const KINDS: DefenseKind[] = ['archer', 'spikes', 'bolt'];
 const MAX_LEVEL = 2;
@@ -16,6 +18,8 @@ export class DayScreen {
   private slot = 0;
   private armed = false;
   private sortieNote = '';
+  readonly names: string[] = rollNames();
+  doneY = 548;
   private ui: Phaser.GameObjects.Container;
   private marker: Phaser.GameObjects.Rectangle;
 
@@ -83,6 +87,23 @@ export class DayScreen {
     return true;
   }
 
+  /** Hire the Champion under one of the three offered names. */
+  hire(i: number): boolean {
+    const name = this.names[i];
+    if (!name || !this.run.hireChamp(name)) return false;
+    this.onChange();
+    this.draw();
+    return true;
+  }
+
+  /** Pay to tend the fallen Champion so it fights tonight. */
+  tend(): boolean {
+    if (!this.run.tendChamp()) return false;
+    this.onChange();
+    this.draw();
+    return true;
+  }
+
   done(): void {
     this.ui.destroy();
     this.marker.destroy();
@@ -106,49 +127,60 @@ export class DayScreen {
     const add = <T extends Phaser.GameObjects.GameObject>(o: T) => (this.ui.add(o), o);
     const text = (x: number, y: number, t: string, size: number, color = '#e6e6e6', bold = false) =>
       add(s.add.text(x, y, t, { fontFamily: FONT, fontSize: `${size}px`, color, align: 'center', fontStyle: bold ? 'bold' : '' }).setOrigin(0.5));
+    const button = this.button.bind(this);
 
     add(s.add.rectangle(0, 0, WIDTH, TUNING.gateY - 6, 0x0d0e11, 0.94).setOrigin(0));
-    text(WIDTH / 2, 30, `DAY — after Night ${this.run.night - 1}`, 28, '#ffffff', true);
-    text(WIDTH / 2, 68, this.header.join('\n'), 13, '#b8c0cc', false);
-    text(WIDTH / 2, 108, `${this.run.gold} gold` + (this.run.timber ? ` · ${this.run.timber} timber` : ''), 20, '#ffe066', true);
+    text(WIDTH / 2, 24, `DAY — after Night ${this.run.night - 1}`, 26, '#ffffff', true);
+    add(
+      s.add
+        .text(WIDTH / 2, 44, this.header.join('\n'), { fontFamily: FONT, fontSize: '12px', color: '#b8c0cc', align: 'center', wordWrap: { width: WIDTH - 30 }, lineSpacing: 2 })
+        .setOrigin(0.5, 0),
+    );
+    text(WIDTH / 2, 140, `${this.run.gold} gold` + (this.run.timber ? ` · ${this.run.timber} timber` : ''), 20, '#ffe066', true);
 
     const cost = this.cardCost();
-    text(WIDTH / 2, 136, cost ? `HERO CARD — ${cost}g each` : 'HERO CARD — first pick free', 14, '#e6e6e6', true);
+    text(WIDTH / 2, 158, cost ? `HERO CARD — ${cost}g each` : 'HERO CARD — first pick free', 14, '#e6e6e6', true);
     this.offers.forEach((id, i) => {
       const x = 18 + i * 142;
       const atCap = id !== 'mason' && (this.run.perks[id] ?? 0) >= TUNING.perkCap;
       const can = !this.taken[i] && !atCap && this.run.gold >= cost;
-      const card = add(s.add.rectangle(x, 156, 130, 112, this.taken[i] ? 0x24402a : 0x2a2e36).setOrigin(0).setStrokeStyle(2, can ? COLORS.full : 0x444a55));
-      text(x + 65, 176, PERKS[id].name, 15, '#ffffff', true);
-      text(x + 65, 212, PERKS[id].text, 12);
+      const card = add(s.add.rectangle(x, 170, 130, 96, this.taken[i] ? 0x24402a : 0x2a2e36).setOrigin(0).setStrokeStyle(2, can ? COLORS.full : 0x444a55));
+      text(x + 65, 186, PERKS[id].name, 15, '#ffffff', true);
+      text(x + 65, 218, PERKS[id].text, 12);
       const label = this.taken[i] ? 'TAKEN' : atCap ? 'MAX' : cost ? `${cost}g` : 'FREE';
-      text(x + 65, 250, label, 12, this.taken[i] ? '#6fbf73' : '#ffe066', true);
+      text(x + 65, 252, label, 12, this.taken[i] ? '#6fbf73' : '#ffe066', true);
       if (can) card.setInteractive().on('pointerup', this.tap(() => this.pick(i)));
     });
 
-    text(WIDTH / 2, 292, 'WALL — tap a slot', 14, '#e6e6e6', true);
+    text(WIDTH / 2, 284, 'WALL — tap a slot', 14, '#e6e6e6', true);
     const b = this.run.slots[this.slot];
     if (!b) {
-      KINDS.forEach((k, i) => this.button(18 + i * 142, 308, 130, 100, DEF_INFO[k].name, DEF_INFO[k].text, TUNING[k].cost[0], DEF_COLOR[k], () => this.build(this.slot, k)));
+      KINDS.forEach((k, i) => this.button(18 + i * 142, 298, 130, 88, DEF_INFO[k].name, DEF_INFO[k].text, TUNING[k].cost[0], DEF_COLOR[k], () => this.build(this.slot, k)));
     } else if (b.level < MAX_LEVEL) {
       const next = TUNING[b.kind].cost[b.level + 1];
-      this.button(90, 308, 270, 100, `Upgrade ${DEF_INFO[b.kind].name}`, `Lv ${b.level + 1} → ${b.level + 2}\n${this.upgradeText(b.kind)}`, next, DEF_COLOR[b.kind], () => this.build(this.slot));
+      this.button(90, 298, 270, 88, `Upgrade ${DEF_INFO[b.kind].name}`, `Lv ${b.level + 1} → ${b.level + 2}\n${this.upgradeText(b.kind)}`, next, DEF_COLOR[b.kind], () => this.build(this.slot));
     } else {
-      text(WIDTH / 2, 358, `${DEF_INFO[b.kind].name} maxed`, 15, '#9aa0aa');
+      text(WIDTH / 2, 342, `${DEF_INFO[b.kind].name} maxed`, 15, '#9aa0aa');
     }
 
-    const sortieY = 430;
+    drawChampRow(s, this.ui, this.run, this.names, 404, text, button, (i) => this.tap(() => this.hire(i))(), () => this.tap(() => this.tend())());
+
+    const sortieY = 524;
+    const champName = this.run.champ?.name;
     if (this.run.canSortie()) {
-      text(WIDTH / 2, sortieY - 26, 'ERA II TEASER', 13, '#c9a86a', true);
-      this.button(75, sortieY, 300, 88, 'Forest Sortie', sortieReadyText(), TUNING.sortieGoldCost, 0x4a6a50, () => this.sortie());
+      text(WIDTH / 2, sortieY - 12, 'ERA II TEASER', 12, '#c9a86a', true);
+      this.button(60, sortieY, 330, 84, 'Forest Sortie', sortieReadyText(champName), TUNING.sortieGoldCost, 0x4a6a50, () => this.sortie());
     } else if (this.run.sortieDone) {
-      text(WIDTH / 2, sortieY, sortieTeaser(this.run.timber), 13, '#9ab89a');
+      text(WIDTH / 2, sortieY + 10, sortieTeaser(this.run.timber), 12, '#9ab89a');
     }
-    if (this.sortieNote) text(WIDTH / 2, sortieY + 52, this.sortieNote, 12, '#ffe066', true);
+    if (this.sortieNote) {
+      const style = { fontFamily: FONT, fontSize: '12px', color: '#ffe066', fontStyle: 'bold', align: 'center', wordWrap: { width: WIDTH - 40 } };
+      add(s.add.text(WIDTH / 2, sortieY + 40, this.sortieNote, style).setOrigin(0.5));
+    }
 
-    const doneY = this.run.canSortie() || this.run.sortieDone ? 560 : 520;
-    const doneBtn = add(s.add.rectangle(WIDTH / 2, doneY, 300, 58, COLORS.hpGood).setInteractive());
-    text(WIDTH / 2, doneY, `DONE — Night ${this.run.night}`, 18, '#0d0e11', true);
+    this.doneY = this.run.canSortie() || this.run.sortieDone ? 652 : 548;
+    const doneBtn = add(s.add.rectangle(WIDTH / 2, this.doneY, 300, 54, COLORS.hpGood).setInteractive());
+    text(WIDTH / 2, this.doneY, `DONE — Night ${this.run.night}`, 18, '#0d0e11', true);
     doneBtn.on('pointerup', this.tap(() => this.done()));
   }
 
@@ -164,7 +196,7 @@ export class DayScreen {
     this.ui.add([
       r,
       s.add.text(x + w / 2, y + 16, title, { ...style, fontSize: '15px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5),
-      s.add.text(x + w / 2, y + 48, body, { ...style, fontSize: '11px', color: '#c8ccd4' }).setOrigin(0.5, 0),
+      s.add.text(x + w / 2, y + (h < 90 ? 32 : 48), body, { ...style, fontSize: '11px', color: '#c8ccd4', wordWrap: { width: w - 14 } }).setOrigin(0.5, 0),
       s.add.text(x + w / 2, y + h - 12, `${cost}g`, { ...style, fontSize: '13px', color: can ? '#ffe066' : '#777', fontStyle: 'bold' }).setOrigin(0.5),
     ]);
     if (can) r.setInteractive().on('pointerup', this.tap(fn));

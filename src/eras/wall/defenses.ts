@@ -29,6 +29,7 @@ export class Defenses {
     private enemies: Enemies,
     private shots: Projectiles,
     private onHit: (e: Enemy, r: HitResult, owner: Owner) => void,
+    private rateAt: (x: number) => number = () => 1, // reload multiplier at a slot (Champion's Banner)
   ) {
     this.lines = scene.add.graphics().setDepth(5);
   }
@@ -61,7 +62,7 @@ export class Defenses {
       const inside = Math.abs(e.root.x - p.x) <= TUNING.laneHalf && e.root.y >= s.top && e.root.y <= s.bottom;
       if (!inside) continue;
       e.slow = Math.min(e.slow, s.slow[p.level]);
-      const t = (this.prick.get(e) ?? s.tick[p.level] * 0.5) - dt;
+      const t = (this.prick.get(e) ?? s.tick[p.level] * 0.5) - dt / this.rateAt(p.x);
       if (t > 0) {
         this.prick.set(e, t);
         continue;
@@ -107,7 +108,7 @@ export class Defenses {
       len: bolt ? 26 : 14,
       width: bolt ? 6 : 2,
     });
-    p.cooldown = cfg.interval[p.level];
+    p.cooldown = cfg.interval[p.level] * this.rateAt(p.x);
     p.target = null;
     this.flash(p, bolt);
   }

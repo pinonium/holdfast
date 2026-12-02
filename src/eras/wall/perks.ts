@@ -6,7 +6,7 @@ export type PerkId = 'quick' | 'autobow' | 'pierce' | 'swift' | 'crit' | 'mason'
 /** Hero upgrade cards offered on the Day screen. */
 export const PERKS: Record<PerkId, { name: string; text: string; tag: string }> = {
   quick: { name: 'Quick Draw', text: 'Full draw\n15% faster', tag: 'DRAW' },
-  autobow: { name: 'Take the Bow', text: 'Champion auto-\nfires for you', tag: 'BOW' },
+  autobow: { name: 'Take the Bow', text: 'A squire takes\nthe bow for you', tag: 'BOW' },
   pierce: { name: 'Piercer', text: `Full draws pierce\n+${TUNING.piercePlus} more`, tag: 'PIERCE' },
   swift: { name: 'Swift Nock', text: 'Quick taps\nfire faster', tag: 'SWIFT' },
   crit: { name: 'Deadeye', text: `Full draws: +${TUNING.critPer * 100}%\ncrit (x${TUNING.critMult} dmg)`, tag: 'CRIT' },

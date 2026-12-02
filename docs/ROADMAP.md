@@ -102,7 +102,8 @@ What is on live `main` now is only the leftover fiction: the `autobow` perk (`au
 
 Each ends with the same release gate: `npm run build`, playtest script green, mobile screenshots (390×844 and 450×800), dist committed, published — **from current `main`, never a force-push, never a stale base.**
 
-### M1 — The Champion Rides Out  *(recommended next)*
+### M1 — The Champion Rides Out  *(BUILT on the box 2026-12-02; patch pending publish)*
+- **Status:** Champion restored from `4e7ab1a` and reworked into a melee field fighter (`championAI.ts`), hire after Night 3 with a pick of three names, XP/levels to 8 picked at dawn, fall and Tend wounds, Rally button, three-way kill share, test hook, `npm run playtest:m1`. Ranged picks and gear were cut. Tuning lives in `TUNING.champion`.
 - **Goal:** Restore the shipped Champion onto current `main`, then make him a real fighter in front of the wall and a meaningful gold sink.
 - **Feeling:** "He's *mine*, I watched him win that, and I'm scared for him."
 - **In:** Restore `4e7ab1a` Champion code (`champion.ts`, `championStats.ts`, `levelUp.ts`, `difficulty.ts`) onto current `main` (keep tap-vs-charge, story, scenery, sortie). Reuse hire, XP, and dawn level-up picks. Then evolve: leave the wall (melee, leash, engage cap), HP/down/tend-at-dawn, Rally button, name + narrative lines that match, run-over three-way kill share, test hook, tuning. Adapt old ranged level-ups where they still fit; add field-combat picks (Vigor, Cleave, Banner, Bulwark, Fury).

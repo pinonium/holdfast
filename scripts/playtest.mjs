@@ -1,11 +1,12 @@
 // Headless bot playtest. Usage: npm run preview -- --port 4173 (in another shell), then npm run playtest
-// Bots: champion (builder + Take the Bow), mixed (tap close / charge heavy), hero (cards only).
+// Bots: captain (builder + hires the Champion, tends, taps RALLY on heavies), builder (same wall, no Champion),
+// mixed (tap close / charge heavy, cards only), hero (cards only). Scenario checks for M1: npm run playtest:m1
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 
 const BASE = process.argv[2] ?? 'http://localhost:4173/';
 const CHROME = process.env.CHROME ?? '/usr/bin/google-chrome';
-const RUNS = (process.env.RUNS ?? 'champion,champion,champion,mixed,mixed,mixed').split(',');
+const RUNS = (process.env.RUNS ?? 'captain,captain,captain,builder,builder,mixed').split(',');
 mkdirSync('shots', { recursive: true });
 
 const browser = await chromium.launch({ executablePath: CHROME, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -43,8 +44,11 @@ const SKILL = {
   hero: { react: 160, aim: 14, leadT: 0.38, fullDrawMs: 880 },
 };
 SKILL.builder = SKILL.champion;
+SKILL.captain = SKILL.champion;
 
 const CARD_PREF = ['autobow', 'quick', 'pierce', 'swift', 'crit', 'mason'];
+const SKILL_PREF = ['vigor', 'might', 'bulwark', 'cleave', 'swift', 'banner', 'fury'];
+const RALLY = { x: 392, y: 772 };
 const BUILD_PLAN = [
   [1, 'archer', 1], [2, 'archer', 1], [0, 'bolt', 1], [3, 'spikes', 1],
   [1, 'archer', 2], [2, 'archer', 2], [0, 'bolt', 2], [3, 'spikes', 2],
@@ -61,9 +65,13 @@ async function shop(b, strategy) {
       return o.map((id, i) => [CARD_PREF.indexOf(id), i]).sort((a, b) => a[0] - b[0])[0][1];
     };
     d.pick(best());
+    if (strategy === 'captain') {
+      if (window.holdfast.state().canHire) d.hire(0);
+      d.tend();
+    }
     if (strategy === 'hero') {
       for (let i = 0; i < 3; i++) if (!d.pick(i)) break;
-    } else if (strategy === 'champion' || strategy === 'builder') {
+    } else if (strategy === 'champion' || strategy === 'builder' || strategy === 'captain') {
       for (const [slot, kind, level] of BUILD_PLAN) {
         const cur = window.holdfast.state().slots[slot];
         const have = cur ? Number(cur.slice(-1)) : 0;
@@ -105,12 +113,20 @@ async function play(b, kind, hooks = {}) {
     let s = await b.state();
     if (hooks.onState) await hooks.onState(s);
     if (s.phase === 'over' || s.night > MAX_NIGHT) return { ...s, shots };
+    if (s.phase === 'day' && s.levelUp) {
+      if (hooks.onLevelUp) await hooks.onLevelUp(s);
+      await sleep(500);
+      const pick = s.levelUp.map((id, i) => [SKILL_PREF.indexOf(id), i]).sort((a, c) => a[0] - c[0])[0][1];
+      await b.page.evaluate((i) => window.holdfast.levelPick(i), pick);
+      await sleep(200);
+      continue;
+    }
     if (s.phase === 'day') {
       if (hooks.onDay) await hooks.onDay(s);
       await shop(b, kind);
       if (hooks.afterShop) await hooks.afterShop(s);
-      await sleep(300);
-      await b.touchTap(225, s.sortieReady || s.timber ? 560 : 530);
+      await sleep(550);
+      await b.touchTap(225, await b.page.evaluate(() => window.holdfast.day.doneY()));
       await sleep(400);
       continue;
     }
@@ -120,7 +136,12 @@ async function play(b, kind, hooks = {}) {
       await b.touchTap(225, 400);
       continue;
     }
-  if (s.autoBow > 0) {
+    const c = s.champion;
+    if (kind === 'captain' && c?.rallyReady && s.enemies.some((e) => (e.kind === 'brute' || e.shield) && e.y > 420 && e.y < 690)) {
+      await b.touchTap(RALLY.x, RALLY.y);
+      continue;
+    }
+    if (s.autoBow > 0) {
       await sleep(k.react * 0.5);
       continue;
     }
@@ -155,9 +176,16 @@ await Promise.all(
     const fps = [];
     const perNight = [];
     let tookCharge = false, tookDay = false, tookSortie = false, tookLate = false;
+    let maxEngaged = 0, pickDuringNight = 0;
+    const champLevel = [], fallNights = [], rallies = [];
+    let lastRally = false;
     const s = await play(b, kind, {
       onState: async (st) => {
         if (st.phase === 'night') fps.push(st.fps);
+        if (st.phase === 'night' && st.levelUp) pickDuringNight++;
+        if (st.champion?.engaged) maxEngaged = Math.max(maxEngaged, st.champion.engaged);
+        if (st.champion?.rallying && !lastRally) rallies.push(st.night);
+        lastRally = !!st.champion?.rallying;
         if (i === 3 && !tookCharge && st.drawing && st.charge > 0.35) {
           tookCharge = true;
           await shot(b, 'charge-meter');
@@ -168,7 +196,12 @@ await Promise.all(
         }
       },
       onDay: async (st) => {
-        if (perNight.length < st.night - 1) perNight.push(`${st.nightKills.hero}/${st.nightKills.defense}`);
+        if (perNight.length < st.night - 1) {
+          const nk = st.nightKills;
+          perNight.push(`${nk.hero}/${nk.defense}/${nk.champion}`);
+          if (st.champion) champLevel.push(`${st.night - 1}:${st.champion.level}`);
+          if (st.champion?.wounded) fallNights.push(st.night - 1);
+        }
         console.error(`  [${kind}-${i}] day ${st.night - 1}: gate ${Math.round(st.hp)} gold ${st.gold} slots ${st.slots.join(',')}`);
       },
       afterShop: async (st) => {
@@ -187,11 +220,14 @@ await Promise.all(
     await sleep(800);
     await shot(b, `run-over-${kind}-${i}`);
     const avgFps = Math.round(fps.reduce((a, c) => a + c, 0) / Math.max(1, fps.length));
-    const total = s.kills.hero + s.kills.defense;
+    const total = s.kills.hero + s.kills.defense + s.kills.champion;
+    const pc = (n) => Math.round((100 * n) / Math.max(1, total)) + '%';
     const r = {
       bot: kind, fellOnNight: s.night, score: s.score,
-      defenseKillShare: Math.round((100 * s.kills.defense) / Math.max(1, total)) + '%',
-      heroSlashDefenseKillsPerNight: perNight.join(' '),
+      killShare: `you ${pc(s.kills.hero)} wall ${pc(s.kills.defense)} champion ${pc(s.kills.champion)}`,
+      youWallChampKillsPerNight: perNight.join(' '),
+      champLevelAtDawn: champLevel.join(' '), champFellOnNights: fallNights.join(','), rallyNights: [...new Set(rallies)].join(','),
+      maxEngaged, pickDuringNight,
       slots: s.slots.join(','), perks: JSON.stringify(s.perks), timber: s.timber, avgFps, errors: b.errors,
     };
     console.error(JSON.stringify(r));

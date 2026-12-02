@@ -5,7 +5,6 @@ import { punch } from '../../core/juice';
 import { perkLabel } from './perks';
 import type { Run } from './run';
 
-const BAR_W = WIDTH - 40;
 export const GOLD_POS = { x: 22, y: 98 }; // where gold flies to
 
 /** Gate HP, night label, gold, score, multiplier, and owned hero cards. */
@@ -16,12 +15,15 @@ export class Hud {
   private mult: Phaser.GameObjects.Text;
   private gold: Phaser.GameObjects.Text;
   private lastMult = 1;
+  private barW: number;
 
-  constructor(private scene: Phaser.Scene, run: Run) {
+  /** `rallySpace` shortens the gate bar to leave the bottom-right corner for the RALLY button. */
+  constructor(private scene: Phaser.Scene, run: Run, rallySpace = false) {
     const y = HEIGHT - 30;
+    const BAR_W = (this.barW = rallySpace ? TUNING.champion.rallyBtn.x - TUNING.champion.rallyBtn.w / 2 - 34 : WIDTH - 40);
     scene.add.rectangle(20, y, BAR_W, 14, 0x000000, 0.5).setOrigin(0, 0.5);
     this.bar = scene.add.rectangle(20, y, BAR_W, 14, COLORS.hpGood).setOrigin(0, 0.5);
-    this.hpText = scene.add.text(WIDTH / 2, y, '', { fontFamily: FONT, fontSize: '11px', color: '#0d0e11', fontStyle: 'bold' }).setOrigin(0.5);
+    this.hpText = scene.add.text(20 + BAR_W / 2, y, '', { fontFamily: FONT, fontSize: '11px', color: '#0d0e11', fontStyle: 'bold' }).setOrigin(0.5);
     scene.add
       .text(WIDTH - 14, 112, perkLabel(run.perks), { fontFamily: FONT, fontSize: '11px', color: '#ffe066' })
       .setOrigin(1, 0)
@@ -42,7 +44,7 @@ export class Hud {
 
   refresh(run: Run): void {
     const f = Math.max(0, run.hp / TUNING.gateHp);
-    this.bar.width = BAR_W * f;
+    this.bar.width = this.barW * f;
     this.bar.setFillStyle(f > 0.35 ? COLORS.hpGood : COLORS.hpBad);
     this.hpText.setText(`GATE ${Math.max(0, Math.round(run.hp))}`);
     this.score.setText(String(run.score));

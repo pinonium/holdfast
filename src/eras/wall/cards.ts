@@ -19,7 +19,7 @@ export function showCard(
     .setOrigin(0.5)
     .setScale(0.4);
   const body = scene.add
-    .text(WIDTH / 2, HEIGHT * 0.47, opts.lines.join('\n'), { ...style, fontSize: '21px', lineSpacing: 8 })
+    .text(WIDTH / 2, HEIGHT * 0.47, opts.lines.join('\n'), { ...style, fontSize: '21px', lineSpacing: 8, wordWrap: { width: WIDTH - 36 } })
     .setOrigin(0.5);
   const prompt = scene.add
     .text(WIDTH / 2, HEIGHT * 0.7, opts.prompt, { ...style, fontSize: '26px', color: '#dddddd', fontStyle: 'bold' })
