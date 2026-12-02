@@ -1,30 +1,25 @@
 # Holdfast
 
 Hold the gate, night after night. Damage carries over; each night is harder. Kills drop gold.
-Between nights (the Day) you pick a hero card and build AI defenses on the wall. Early nights
-are yours to hold; later nights need the defenses.
+Between nights (the Day) you pick a hero card and build AI defenses on the wall.
 
-**Play:** hold to draw, release to shoot. Full draw (gold) pierces and breaks shields. When the
-quiver empties, a ring appears at your pointer: tap as the sweep crosses the gold arc for an
-instant hot (orange) reload; miss and you jam briefly. Tap the ground to reload early.
+**Shooting:** tap for quick arrows up close (spammable, short range). Hold to draw — release for charged shots that break shields, pierce, and reach the treeline. **Take the Bow** (hero card) lets the Champion auto-fire with the same logic.
+
+**Play:** enemies march from the forest edge along the ground. Story beats appear on night cards and the Day screen. When the wall is fully manned (around night 8+), a **Forest Sortie** on the Day screen teases Era II — *The Clearing*.
 
 ## Run it
 ```
 npm install
-npm run dev        # open the URL it prints; on a phone, use the Network URL on the same wifi
-npm run build      # static build in dist/ (relative paths, works on any static host)
+npm run dev
+npm run build      # static build in dist/
 ```
-Start on a later night for testing: add `?night=5` to the URL.
+Test shortcut: `?night=5`
 
 ## Tweak it
-- Every gameplay number is in `src/tuning.ts`: hero, quiver, enemies, gold, cards, defenses
-  (per-level arrays), night scaling.
-- What spawns each night: `src/eras/wall/waves.ts`. Hero card texts: `src/eras/wall/perks.ts`.
-- Defenses too strong: raise their `cost`, `interval`, or `tick`; or raise `nightCountStep`.
+- All gameplay numbers: `src/tuning.ts`
+- Wave lists: `src/eras/wall/waves.ts`
+- Hero cards: `src/eras/wall/perks.ts`
+- Story lines: `src/eras/wall/narrative.ts`
 
-## Where things are
-- `src/eras/wall/` the game: scene flow, enemies, bow, quiver, projectiles, defenses, Day screen,
-  waves, HUD, cards, run/score
-- `src/core/` small shared helpers (screen, input, juice, localStorage)
-- `scripts/playtest.mjs` headless bot playtest + screenshots:
-  `npm run preview -- --port 4173` in one shell, `npm run playtest` in another
+## Playtest
+`npm run preview -- --port 4173` then `npm run playtest` (screenshots in `shots/`)

@@ -1,30 +1,32 @@
 import Phaser from 'phaser';
 import { TUNING } from '../../tuning';
-import { WIDTH, HEIGHT, COLORS, urlNumber } from '../../core/screen';
+import { WIDTH, urlNumber } from '../../core/screen';
+import type { Owner } from './run';
 import { onPress } from '../../core/input';
 import { shake, floatText } from '../../core/juice';
 import { Enemies, type Enemy, type HitResult } from './enemies';
 import { Projectiles, type ShotReport } from './projectiles';
 import { Bow } from './bow';
-import { Quiver } from './quiver';
+import { AutoBow } from './autoBow';
 import { Defenses } from './defenses';
 import { Hud, flyGold } from './hud';
 import { Spawner } from './spawner';
 import { WaveTrack } from './waveTrack';
 import { wavesForNight, nightSpeed, nightHp } from './waves';
-import { Run, type Owner } from './run';
+import { Run } from './run';
 import { showCard } from './cards';
 import { DayScreen } from './dayScreen';
 import { exposeForTests } from './testHook';
+import { paintNightBack } from './scenery';
+import { firstPlayIntro, storyBeat, dawnLine } from './narrative';
 
 type Phase = 'card' | 'night' | 'paused' | 'day' | 'over';
 
-/** One night at the gate. The scene restarts for each night; the Run carries over. */
 export class WallScene extends Phaser.Scene {
   run!: Run;
   enemies!: Enemies;
   bow!: Bow;
-  quiver!: Quiver;
+  autoBow!: AutoBow;
   spawner!: Spawner;
   defenses!: Defenses;
   day: DayScreen | null = null;
@@ -32,6 +34,7 @@ export class WallScene extends Phaser.Scene {
   private shots!: Projectiles;
   private hud!: Hud;
   private track!: WaveTrack;
+  private pointerDown = false;
   private gate!: Phaser.GameObjects.Rectangle;
 
   constructor() {
@@ -41,24 +44,30 @@ export class WallScene extends Phaser.Scene {
   create(data: { run?: Run; autostart?: boolean }): void {
     this.run = data.run ?? new Run();
     this.day = null;
-    if (!data.run) this.run.night = urlNumber('night') ?? 1; // test shortcut: ?night=3
+    if (!data.run) {
+      this.run.night = urlNumber('night') ?? 1;
+      this.run.timber = Run.timberSaved();
+    }
     this.run.startNight();
     const waves = wavesForNight(this.run.night);
 
-    this.add.rectangle(0, TUNING.gateY, WIDTH, HEIGHT - TUNING.gateY, COLORS.ground).setOrigin(0);
-    this.gate = this.add.rectangle(0, TUNING.gateY, WIDTH, 10, COLORS.gate).setOrigin(0, 0.5);
+    paintNightBack(this);
+    this.gate = this.add.rectangle(0, TUNING.gateY, WIDTH, 10, 0x8a8f99).setOrigin(0, 0.5).setDepth(6);
     this.spawner = new Spawner(waves);
     this.enemies = new Enemies(this, nightSpeed(this.run.night), nightHp(this.run.night), (e) => this.gateHit(e));
     const onHit = (e: Enemy, r: HitResult, o: Owner) => this.onHit(e, r, o);
     this.shots = new Projectiles(this, this.enemies, onHit, (r) => this.onShotDone(r));
     this.bow = new Bow(this, this.shots, this.run.hero);
-    this.quiver = new Quiver(this, this.bow.player.x, this.bow.player.y, this.run.hero);
+    this.autoBow = new AutoBow(this.bow);
     this.defenses = new Defenses(this, this.enemies, this.shots, onHit);
     this.defenses.build(this.run.slots);
     this.hud = new Hud(this, this.run);
     this.track = new WaveTrack(this, waves, this.spawner);
-    onPress(this, { down: (x, y) => this.down(x, y), move: (x, y) => this.bow.aim(x, y), up: () => this.up() });
-    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.quiver.setPointer(p.worldX, p.worldY));
+    onPress(this, {
+      down: (x, y) => this.down(x, y),
+      move: (x, y) => this.bow.aim(x, y),
+      up: (x, y) => this.up(x, y),
+    });
     this.watchTab();
     exposeForTests(this);
 
@@ -73,31 +82,30 @@ export class WallScene extends Phaser.Scene {
     this.defenses.update(dt);
     this.enemies.update(dt);
     this.bow.update(dt);
+    if (this.run.hero.autoBow > 0 && !this.pointerDown) this.autoBow.update(dt, this.enemies.list);
     this.shots.update(dt);
-    this.quiver.update(dt);
     this.track.update(this.spawner);
     if (this.phase === 'night' && this.spawner.done && this.enemies.list.length === 0) this.nightHeld();
   }
 
-  // --- input ---
   private down(x: number, y: number): void {
     if (this.phase !== 'night') return;
-    this.quiver.setPointer(x, y);
-    if (this.quiver.reloading) {
-      if (this.quiver.attempt() === 'jam') floatText(this, x, y - 44, 'JAMMED', '#ff6b5e', 16);
-      return;
-    }
-    if (y > TUNING.gateY) return this.quiver.startReload(); // tap the ground = reload early
-    this.bow.startDraw(x, y);
+    if (y > TUNING.gateY) return;
+    this.pointerDown = true;
+    this.autoBow.reset();
+    if (this.bow.canFire) this.bow.startDraw(x, y);
+    else this.bow.aim(x, y);
   }
 
-  private up(): void {
-    if (this.phase !== 'night' || !this.bow.isDrawing) return this.bow.cancel();
-    if (this.quiver.ammo > 0 && this.bow.release(this.quiver.hot)) this.quiver.take();
+  private up(x: number, y: number): void {
+    this.pointerDown = false;
+    if (this.phase !== 'night') return;
+    this.bow.aim(x, y);
+    if (!this.bow.isDrawing) return;
+    this.bow.release();
   }
 
-  // --- scoring & gold ---
-  private onHit(e: Enemy, r: HitResult, owner: Owner): void {
+  private onHit(e: Enemy, r: HitResult, owner: 'hero' | 'defense'): void {
     if (owner === 'hero') {
       if (r === 'blocked') this.run.breakStreak();
       else {
@@ -129,32 +137,35 @@ export class WallScene extends Phaser.Scene {
     this.run.breakStreak();
     this.hud.refresh(this.run);
     shake(this, TUNING.gateShake, TUNING.gateShakeMs);
-    this.gate.setFillStyle(COLORS.hpBad);
-    this.time.delayedCall(90, () => this.gate.setFillStyle(COLORS.gate));
+    this.gate.setFillStyle(0xd9534f);
+    this.time.delayedCall(90, () => this.gate.setFillStyle(0x8a8f99));
     if (this.run.hp <= 0 && this.phase === 'night') this.runOver();
   }
 
-  // --- flow ---
   private intro(): void {
     this.phase = 'card';
-    const lines = [
-      'Hold to draw, release to shoot.',
-      'Full draw (gold) pierces + breaks shields.',
-      'Empty? A ring appears at your finger:',
-      'tap when it sweeps the gold.',
-      'Kills drop gold. Spend it each Day.',
-    ];
+    const fresh = this.run.night === 1 && this.run.nightsHeld === 0;
+    const lines = fresh
+      ? firstPlayIntro()
+      : [storyBeat(this.run.night, 0), 'Tap swarms close. Hold to break shields and reach the treeline.'];
     const title = this.run.night === 1 ? 'HOLDFAST' : `NIGHT ${this.run.night}`;
-    showCard(this, { title, lines, prompt: `tap to start Night ${this.run.night}`, tint: 0x0d0e11 }, () => (this.phase = 'night'));
+    showCard(this, { title, lines, prompt: `tap to defend Night ${this.run.night}`, tint: 0x0d0e11 }, () => (this.phase = 'night'));
   }
 
   private nightHeld(): void {
     this.phase = 'day';
     this.bow.cancel();
+    this.autoBow.reset();
     const k = this.run.nightKills;
     const bonus = this.run.holdNight();
-    const header = [`Night ${this.run.night - 1} held  -  gate bonus +${bonus}, repaired +${TUNING.repairBetweenNights}`, `last night: you ${k.hero} kills, defenses ${k.defense}`];
-    this.day = new DayScreen(this, this.run, header, () => this.defenses.build(this.run.slots), () => this.scene.restart({ run: this.run, autostart: true }));
+    const header = [
+      dawnLine(this.run.night - 1),
+      `Night ${this.run.night - 1} held — gate +${bonus}, repaired +${TUNING.repairBetweenNights}`,
+      `You ${k.hero} kills · defenses ${k.defense}`,
+    ];
+    this.day = new DayScreen(this, this.run, header, () => this.defenses.build(this.run.slots), () =>
+      this.scene.restart({ run: this.run, autostart: true }),
+    );
   }
 
   private runOver(): void {
@@ -163,23 +174,25 @@ export class WallScene extends Phaser.Scene {
     const { previous, isNew } = this.run.saveBest();
     const n = this.run.nightsHeld;
     const share = this.run.defenseShare;
-    const best = isNew ? `Best: Night ${this.run.night}  - NEW RECORD!` : `Best: Night ${previous.night}  (${previous.score} pts)`;
+    const best = isNew ? `Best: Night ${this.run.night}  — NEW RECORD!` : `Best: Night ${previous.night}  (${previous.score} pts)`;
     const lines = [
-      `held ${n} night${n === 1 ? '' : 's'}, fell on Night ${this.run.night}`,
-      `score ${this.run.score}`,
-      `kills: you ${100 - share}%  -  defenses ${share}%`,
+      storyBeat(this.run.night, 0),
+      `Held ${n} night${n === 1 ? '' : 's'}, fell on Night ${this.run.night}`,
+      `Score ${this.run.score}`,
+      `Kills: you ${100 - share}% — defenses ${share}%`,
       '',
       best,
     ];
     showCard(this, { title: 'GATE BROKEN', lines, prompt: 'tap to try again', tint: 0x3a1010 }, () => this.scene.restart({ autostart: true }));
   }
 
-  /** Pause when the tab is hidden or loses focus; wait for a tap to resume. */
   private watchTab(): void {
     const pause = () => {
       if (this.phase !== 'night') return;
       this.phase = 'paused';
+      this.pointerDown = false;
       this.bow.cancel();
+      this.autoBow.reset();
       showCard(this, { title: 'PAUSED', lines: [], prompt: 'tap to resume', tint: 0x0d0e11 }, () => (this.phase = 'night'));
     };
     this.game.events.on(Phaser.Core.Events.HIDDEN, pause);

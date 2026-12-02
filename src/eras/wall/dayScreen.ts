@@ -3,21 +3,19 @@ import { TUNING, type DefenseKind } from '../../tuning';
 import { WIDTH, COLORS, FONT } from '../../core/screen';
 import { PERKS, rollOffers, type PerkId } from './perks';
 import { DEF_INFO, DEF_COLOR } from './defenseLooks';
+import { sortieReadyText, sortieTeaser } from './narrative';
 import type { Run } from './run';
 
 const KINDS: DefenseKind[] = ['archer', 'spikes', 'bolt'];
-const MAX_LEVEL = 2; // 0-based: lv1..lv3
+const MAX_LEVEL = 2;
 
-/**
- * Between nights: no timer. Pick one free hero card (more cost gold), build or upgrade
- * defenses on the wall slots, then Done. Nothing ticks while this is up.
- */
 export class DayScreen {
   readonly offers: PerkId[];
   private taken: boolean[] = [false, false, false];
-  private bought = 0; // cards taken this Day
-  private slot = 0; // selected wall slot
-  private armed = false; // ignore taps for a moment so a last shot of the night can't press a button
+  private bought = 0;
+  private slot = 0;
+  private armed = false;
+  private sortieNote = '';
   private ui: Phaser.GameObjects.Container;
   private marker: Phaser.GameObjects.Rectangle;
 
@@ -25,13 +23,12 @@ export class DayScreen {
     private scene: Phaser.Scene,
     private run: Run,
     private header: string[],
-    private onChange: () => void, // redraw defenses on the wall
+    private onChange: () => void,
     private onDone: () => void,
   ) {
-    this.offers = rollOffers(run.hp < TUNING.gateHp);
+    this.offers = rollOffers(run.hp < TUNING.gateHp, run.perks);
     this.marker = scene.add.rectangle(0, TUNING.slotY, 44, 44).setStrokeStyle(3, COLORS.full).setDepth(60);
     this.ui = scene.add.container(0, 0).setDepth(60);
-    // Tapping a wall slot selects it.
     TUNING.slotsX.forEach((x, i) => {
       const hit = scene.add.rectangle(x, TUNING.slotY, 70, 70, 0, 0).setDepth(61).setInteractive();
       hit.on('pointerup', this.tap(() => this.select(i)));
@@ -40,7 +37,6 @@ export class DayScreen {
     scene.time.delayedCall(TUNING.tapDelayMs, () => (this.armed = true));
   }
 
-  /** Wrap a button handler so it only works once the screen is armed. */
   private tap(fn: () => void): () => void {
     return () => {
       if (this.armed) fn();
@@ -53,16 +49,25 @@ export class DayScreen {
 
   pick(i: number): boolean {
     const cost = this.cardCost();
+    const id = this.offers[i];
     if (this.taken[i] || this.run.gold < cost) return false;
+    if (id !== 'mason' && (this.run.perks[id] ?? 0) >= TUNING.perkCap) return false;
     this.run.gold -= cost;
     this.taken[i] = true;
     this.bought++;
-    this.run.addPerk(this.offers[i]);
+    this.run.addPerk(id);
     this.draw();
     return true;
   }
 
-  /** Build on an empty slot, or upgrade what's there. */
+  sortie(): boolean {
+    const msg = this.run.doSortie();
+    if (!msg) return false;
+    this.sortieNote = msg;
+    this.draw();
+    return true;
+  }
+
   build(slot: number, kind?: DefenseKind): boolean {
     const b = this.run.slots[slot];
     const k = b ? b.kind : kind;
@@ -103,40 +108,52 @@ export class DayScreen {
       add(s.add.text(x, y, t, { fontFamily: FONT, fontSize: `${size}px`, color, align: 'center', fontStyle: bold ? 'bold' : '' }).setOrigin(0.5));
 
     add(s.add.rectangle(0, 0, WIDTH, TUNING.gateY - 6, 0x0d0e11, 0.94).setOrigin(0));
-    text(WIDTH / 2, 34, `DAY ${this.run.night - 1}`, 34, '#ffffff', true);
-    text(WIDTH / 2, 74, this.header.join('\n'), 14, '#9aa0aa');
-    text(WIDTH / 2, 116, `${this.run.gold} gold`, 22, '#ffe066', true);
+    text(WIDTH / 2, 30, `DAY — after Night ${this.run.night - 1}`, 28, '#ffffff', true);
+    text(WIDTH / 2, 68, this.header.join('\n'), 13, '#b8c0cc', false);
+    text(WIDTH / 2, 108, `${this.run.gold} gold` + (this.run.timber ? ` · ${this.run.timber} timber` : ''), 20, '#ffe066', true);
 
     const cost = this.cardCost();
-    text(WIDTH / 2, 148, cost ? `HERO CARD - ${cost} gold each` : 'HERO CARD - pick 1 free', 15, '#e6e6e6', true);
+    text(WIDTH / 2, 136, cost ? `HERO CARD — ${cost}g each` : 'HERO CARD — first pick free', 14, '#e6e6e6', true);
     this.offers.forEach((id, i) => {
       const x = 18 + i * 142;
-      const can = !this.taken[i] && this.run.gold >= cost;
-      const card = add(s.add.rectangle(x, 164, 130, 120, this.taken[i] ? 0x24402a : 0x2a2e36).setOrigin(0).setStrokeStyle(2, can ? COLORS.full : 0x444a55));
-      text(x + 65, 186, PERKS[id].name, 16, '#ffffff', true);
-      text(x + 65, 226, PERKS[id].text, 13);
-      text(x + 65, 268, this.taken[i] ? 'TAKEN' : cost ? `${cost}g` : 'FREE', 13, this.taken[i] ? '#6fbf73' : '#ffe066', true);
+      const atCap = id !== 'mason' && (this.run.perks[id] ?? 0) >= TUNING.perkCap;
+      const can = !this.taken[i] && !atCap && this.run.gold >= cost;
+      const card = add(s.add.rectangle(x, 156, 130, 112, this.taken[i] ? 0x24402a : 0x2a2e36).setOrigin(0).setStrokeStyle(2, can ? COLORS.full : 0x444a55));
+      text(x + 65, 176, PERKS[id].name, 15, '#ffffff', true);
+      text(x + 65, 212, PERKS[id].text, 12);
+      const label = this.taken[i] ? 'TAKEN' : atCap ? 'MAX' : cost ? `${cost}g` : 'FREE';
+      text(x + 65, 250, label, 12, this.taken[i] ? '#6fbf73' : '#ffe066', true);
       if (can) card.setInteractive().on('pointerup', this.tap(() => this.pick(i)));
     });
 
-    text(WIDTH / 2, 316, 'DEFENSES - tap a slot on the wall', 15, '#e6e6e6', true);
+    text(WIDTH / 2, 292, 'WALL — tap a slot', 14, '#e6e6e6', true);
     const b = this.run.slots[this.slot];
     if (!b) {
-      KINDS.forEach((k, i) => this.button(18 + i * 142, 334, 130, 112, DEF_INFO[k].name, DEF_INFO[k].text, TUNING[k].cost[0], DEF_COLOR[k], () => this.build(this.slot, k)));
+      KINDS.forEach((k, i) => this.button(18 + i * 142, 308, 130, 100, DEF_INFO[k].name, DEF_INFO[k].text, TUNING[k].cost[0], DEF_COLOR[k], () => this.build(this.slot, k)));
     } else if (b.level < MAX_LEVEL) {
       const next = TUNING[b.kind].cost[b.level + 1];
-      this.button(90, 334, 270, 112, `Upgrade ${DEF_INFO[b.kind].name}`, `level ${b.level + 1} -> ${b.level + 2}\n${this.upgradeText(b.kind)}`, next, DEF_COLOR[b.kind], () => this.build(this.slot));
+      this.button(90, 308, 270, 100, `Upgrade ${DEF_INFO[b.kind].name}`, `Lv ${b.level + 1} → ${b.level + 2}\n${this.upgradeText(b.kind)}`, next, DEF_COLOR[b.kind], () => this.build(this.slot));
     } else {
-      text(WIDTH / 2, 390, `${DEF_INFO[b.kind].name} is maxed`, 16, '#9aa0aa');
+      text(WIDTH / 2, 358, `${DEF_INFO[b.kind].name} maxed`, 15, '#9aa0aa');
     }
 
-    const doneBtn = add(s.add.rectangle(WIDTH / 2, 560, 300, 64, COLORS.hpGood).setInteractive());
-    text(WIDTH / 2, 560, `DONE - start Night ${this.run.night}`, 20, '#0d0e11', true);
+    const sortieY = 430;
+    if (this.run.canSortie()) {
+      text(WIDTH / 2, sortieY - 26, 'ERA II TEASER', 13, '#c9a86a', true);
+      this.button(75, sortieY, 300, 88, 'Forest Sortie', sortieReadyText(), TUNING.sortieGoldCost, 0x4a6a50, () => this.sortie());
+    } else if (this.run.sortieDone) {
+      text(WIDTH / 2, sortieY, sortieTeaser(this.run.timber), 13, '#9ab89a');
+    }
+    if (this.sortieNote) text(WIDTH / 2, sortieY + 52, this.sortieNote, 12, '#ffe066', true);
+
+    const doneY = this.run.canSortie() || this.run.sortieDone ? 560 : 520;
+    const doneBtn = add(s.add.rectangle(WIDTH / 2, doneY, 300, 58, COLORS.hpGood).setInteractive());
+    text(WIDTH / 2, doneY, `DONE — Night ${this.run.night}`, 18, '#0d0e11', true);
     doneBtn.on('pointerup', this.tap(() => this.done()));
   }
 
   private upgradeText(k: DefenseKind): string {
-    return k === 'archer' ? 'shoots faster' : k === 'spikes' ? 'slower + pricks faster' : 'faster + harder';
+    return k === 'archer' ? 'shoots faster' : k === 'spikes' ? 'slower + pricks' : 'heavier bolts';
   }
 
   private button(x: number, y: number, w: number, h: number, title: string, body: string, cost: number, color: number, fn: () => void): void {
@@ -146,9 +163,9 @@ export class DayScreen {
     const style = { fontFamily: FONT, align: 'center' };
     this.ui.add([
       r,
-      s.add.text(x + w / 2, y + 18, title, { ...style, fontSize: '16px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5),
-      s.add.text(x + w / 2, y + 54, body, { ...style, fontSize: '12px', color: '#c8ccd4' }).setOrigin(0.5),
-      s.add.text(x + w / 2, y + h - 14, `${cost}g`, { ...style, fontSize: '14px', color: can ? '#ffe066' : '#777', fontStyle: 'bold' }).setOrigin(0.5),
+      s.add.text(x + w / 2, y + 16, title, { ...style, fontSize: '15px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5),
+      s.add.text(x + w / 2, y + 48, body, { ...style, fontSize: '11px', color: '#c8ccd4' }).setOrigin(0.5, 0),
+      s.add.text(x + w / 2, y + h - 12, `${cost}g`, { ...style, fontSize: '13px', color: can ? '#ffe066' : '#777', fontStyle: 'bold' }).setOrigin(0.5),
     ]);
     if (can) r.setInteractive().on('pointerup', this.tap(fn));
   }

@@ -3,20 +3,20 @@ import { load, save } from '../../core/store';
 import { heroStats, type HeroStats, type Perks, type PerkId } from './perks';
 
 const BEST_KEY = 'holdfast.best';
+const TIMBER_KEY = 'holdfast.timber';
 
 export interface Best {
-  night: number; // furthest night reached in one run
+  night: number;
   score: number;
 }
 
 export interface Built {
   kind: DefenseKind;
-  level: number; // 0-based index into the tuning arrays
+  level: number;
 }
 
 export type Owner = 'hero' | 'defense';
 
-/** One run = a chain of nights. Gate HP, gold, cards, defenses and score carry over. */
 export class Run {
   night = 1;
   hp: number = TUNING.gateHp;
@@ -29,6 +29,8 @@ export class Run {
   kills: Record<Owner, number> = { hero: 0, defense: 0 };
   nightKills: Record<Owner, number> = { hero: 0, defense: 0 };
   hero: HeroStats = heroStats({});
+  timber = 0;
+  sortieDone = false;
 
   get mult(): number {
     return Math.min(TUNING.maxMult, 1 + Math.floor(this.streak / TUNING.streakPerMult));
@@ -38,19 +40,28 @@ export class Run {
     return this.night - 1;
   }
 
-  /** Share of all kills made by defenses, 0..100. */
   get defenseShare(): number {
     const t = this.kills.hero + this.kills.defense;
     return t ? Math.round((100 * this.kills.defense) / t) : 0;
   }
 
+  get automated(): boolean {
+    const built = this.slots.filter(Boolean) as Built[];
+    if (built.length < TUNING.sortieMinSlots) return false;
+    return built.every((b) => b.level >= TUNING.sortieMinLevel);
+  }
+
   addPerk(id: PerkId): void {
-    if (id === 'mason') this.hp = Math.min(TUNING.gateHp, this.hp + TUNING.masonRepair);
-    else this.perks[id] = (this.perks[id] ?? 0) + 1;
+    if (id === 'mason') {
+      this.hp = Math.min(TUNING.gateHp, this.hp + TUNING.masonRepair);
+      return;
+    }
+    const cur = this.perks[id] ?? 0;
+    if (cur >= TUNING.perkCap) return;
+    this.perks[id] = cur + 1;
     this.hero = heroStats(this.perks);
   }
 
-  /** Hero arrow landed. Returns points added. */
   hit(points: number): number {
     this.streak++;
     this.bestStreak = Math.max(this.bestStreak, this.streak);
@@ -65,7 +76,6 @@ export class Run {
     this.gold += gold;
   }
 
-  /** Defense kills score base points (no streak multiplier). */
   defensePoints(points: number): void {
     this.score += points;
   }
@@ -80,7 +90,6 @@ export class Run {
     this.streak = 0;
   }
 
-  /** Night survived: bonus for gate HP left, then a small repair. Returns the bonus. */
   holdNight(): number {
     const bonus = Math.max(0, Math.round(this.hp)) * TUNING.nightBonusPerHp;
     this.score += bonus;
@@ -93,12 +102,34 @@ export class Run {
     this.nightKills = { hero: 0, defense: 0 };
   }
 
-  /** Save if this run beat the record. Returns the record before this run. */
+  canSortie(): boolean {
+    return (
+      !this.sortieDone &&
+      this.night >= TUNING.sortieMinNight &&
+      this.automated &&
+      this.gold >= TUNING.sortieGoldCost
+    );
+  }
+
+  doSortie(): string {
+    if (!this.canSortie()) return '';
+    this.gold -= TUNING.sortieGoldCost;
+    this.sortieDone = true;
+    const haul = TUNING.sortieTimber + (this.night >= 10 ? 4 : 0);
+    this.timber += haul;
+    save(TIMBER_KEY, this.timber);
+    return `Champion clears the forest edge — +${haul} timber. Era II: The Clearing — soon.`;
+  }
+
   saveBest(): { previous: Best; isNew: boolean } {
     const previous = loadBest();
     const isNew = this.night > previous.night || (this.night === previous.night && this.score > previous.score);
     if (isNew) save(BEST_KEY, { night: this.night, score: this.score });
     return { previous, isNew };
+  }
+
+  static timberSaved(): number {
+    return load<number>(TIMBER_KEY, 0);
   }
 }
 

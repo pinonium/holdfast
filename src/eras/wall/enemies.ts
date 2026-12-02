@@ -37,7 +37,8 @@ export class Enemies {
   spawn(kind: EnemyKind): void {
     const r = TUNING[kind].radius;
     const x = Phaser.Math.Between(r + 14, WIDTH - r - 14);
-    const look = makeLook(this.scene, kind, x, -r);
+    const y = TUNING.treelineY + r * 0.6;
+    const look = makeLook(this.scene, kind, x, y);
     this.list.push({
       kind,
       ...look,
