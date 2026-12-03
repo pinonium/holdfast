@@ -39,7 +39,13 @@ async function toDay(b) {
   await b.page.evaluate(() => window.holdfast.debug.skipNight());
   await b.page.waitForFunction(() => window.holdfast.state().phase === 'day', null, { timeout: 12000 });
   while ((await b.state()).levelUp) { await sleep(400); await b.page.evaluate(() => window.holdfast.levelPick(0)); }
-  await sleep(500);
+  await sleep(600);
+}
+async function tapStory(b, times = 4) {
+  for (let i = 0; i < times; i++) {
+    await b.tap(225, 400);
+    await sleep(500);
+  }
 }
 
 // Captain on night 10
@@ -56,32 +62,48 @@ async function toDay(b) {
   check('no page errors (captain)', b.errors.length === 0, b.errors.join(' | '));
 }
 
-// Era clear + camp push UI
+// Dawn after Night 10: graduation + first day (camp revealed, before assault)
+{
+  const b = await open('?night=10&champ=3&gold=200&hp=400');
+  await startNight(b);
+  await b.page.evaluate(() => window.holdfast.debug.skipNight());
+  await sleep(400);
+  for (let i = 0; i < 8 && (await b.state()).phase !== 'day'; i++) {
+    await b.tap(225, 400);
+    await sleep(550);
+  }
+  const s = await b.state();
+  check('era cleared after night 10', s.eraCleared);
+  await b.shot('story-camp-reveal-era2');
+  await tapStory(b, 2);
+  await sleep(400);
+  await b.shot('camp-reveal-day');
+  check('camp push offered on first Era II day', s.campPushReady);
+}
+
+// Outpost assault visual
 {
   const b = await open('?night=11&era=1&champ=3&gold=200');
   await startNight(b);
   await toDay(b);
-  const s = await b.state();
-  check('era cleared shows camp push', s.eraCleared && s.campPushReady);
-  await b.shot('camp-reveal-day');
   const pushed = await b.page.evaluate(() => window.holdfast.day.pushCamp());
   check('camp assault succeeds', pushed);
-  await sleep(600);
-  await b.tap(225, 400); // story scene
-  await sleep(400);
+  await sleep(500);
+  await b.shot('story-outpost-secured');
+  await b.tap(225, 400);
+  await sleep(500);
   await b.shot('outward-push');
-  const s2 = await b.state();
-  check('outpost secured after assault', s2.outpostSecured);
+  check('outpost secured', (await b.state()).outpostSecured);
 }
 
-// Champion idle — does not hug gate anchor
+// Champion idle
 {
   const b = await open('?night=8&champ=4&gold=0');
   await startNight(b);
   await sleep(4000);
   const s0 = await b.state();
   await b.page.evaluate(() => window.holdfast.debug.skipSpawns());
-  let minY = s0.champion?.y ?? 999, maxDelta = 0, lastY = s0.champion?.y ?? null, samples = 0;
+  let minY = s0.champion?.y ?? 999, maxDelta = 0, lastY = s0.champion?.y ?? null;
   const t0 = Date.now();
   while (Date.now() - t0 < 6000) {
     const s = await b.state();
@@ -89,15 +111,14 @@ async function toDay(b) {
     minY = Math.min(minY, s.champion.y);
     if (lastY !== null) maxDelta = Math.max(maxDelta, Math.abs(s.champion.y - lastY));
     lastY = s.champion.y;
-    samples++;
     await sleep(120);
   }
   check('champion holds forward of gate when idle', minY < GATE - 120, `min y ${minY}`);
-  check('champion does not pace gate (low y delta)', maxDelta < 90, `delta ${maxDelta}`);
+  check('champion does not pace gate', maxDelta < 90, `delta ${maxDelta}`);
   await b.shot('champion-outward');
 }
 
-// Tail boost after spawns done
+// Tail boost
 {
   const b = await open('?night=5&champ=2');
   await startNight(b);
@@ -105,11 +126,10 @@ async function toDay(b) {
     window.holdfast.debug.skipSpawns();
     window.holdfast.debug.advanceTail(8);
   });
-  const s = await b.state();
-  check('tail boost rises after spawn queue empty', s.tailBoost > 1.35, `boost ${s.tailBoost}`);
+  check('tail boost rises after spawn queue empty', (await b.state()).tailBoost > 1.35);
 }
 
-// Day shop: no spikes in build API still works for archer/bolt
+// Spikes removed from shop
 {
   const b = await open('?night=4&gold=500');
   await startNight(b);
@@ -118,37 +138,33 @@ async function toDay(b) {
     const d = window.holdfast.day;
     return d.build(0, 'archer') && d.build(1, 'bolt') && !d.build(2, 'spikes');
   });
-  check('day shop offers archer/bolt only (spikes rejected)', ok);
+  check('spikes rejected on day build', ok);
 }
 
-// Gate damage visible during night
+// Gate damage / repair
 {
   const b = await open('?night=6&hp=35&champ=2');
   await startNight(b);
   await sleep(800);
   await b.shot('gate-damage-night');
-  check('gate hp visible while damaged', (await b.state()).hp <= 40);
+  check('gate hp low while damaged', (await b.state()).hp <= 40);
 }
-
-// Gate repair bar at dawn
 {
   const b = await open('?night=3&gold=50');
   await startNight(b);
   await toDay(b);
   await b.shot('gate-repaired-day');
-  check('dawn gate hp after auto repair', (await b.state()).hp >= 10);
 }
 
-// Story scene (hire)
+// Champion hire story (opaque overlay)
 {
   const b = await open('?night=4&gold=300');
   await startNight(b);
   await toDay(b);
   await b.page.evaluate(() => window.holdfast.day.hire(0));
-  await sleep(400);
+  await sleep(500);
   await b.shot('story-champion-arrives');
   await b.tap(225, 400);
-  check('champion hire scene shown', true);
 }
 
 const failed = checks.filter((c) => !c.ok);

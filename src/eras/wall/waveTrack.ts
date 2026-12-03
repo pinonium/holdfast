@@ -14,9 +14,10 @@ const Y = 26;
 export class WaveTrack {
   private marker: Phaser.GameObjects.Rectangle;
   private segs: Phaser.GameObjects.Rectangle[] = [];
+  private bar: Phaser.GameObjects.Rectangle;
 
   constructor(scene: Phaser.Scene, waves: Wave[], spawner: Spawner) {
-    scene.add.rectangle(0, 0, WIDTH, 54, 0x0d0e11, 0.85).setOrigin(0).setDepth(30);
+    this.bar = scene.add.rectangle(0, 0, WIDTH, 54, 0x0d0e11, 0.85).setOrigin(0).setDepth(30);
     waves.forEach((w, i) => {
       const start = spawner.waveStarts[i] / spawner.totalTime;
       const end = (spawner.waveStarts[i] + Math.max(1.5, waveDuration(w))) / spawner.totalTime;
@@ -41,5 +42,11 @@ export class WaveTrack {
     this.marker.x = X0 + W * spawner.progress;
     const cur = spawner.currentWave;
     this.segs.forEach((s, i) => s.setFillStyle(i === cur ? 0x4a505c : i < cur ? 0x1c1f25 : 0x2a2e36));
+  }
+
+  setVisible(visible: boolean): void {
+    this.bar.setVisible(visible);
+    this.marker.setVisible(visible);
+    this.segs.forEach((s) => s.setVisible(visible));
   }
 }

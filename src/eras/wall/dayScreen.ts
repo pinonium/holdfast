@@ -1,17 +1,28 @@
 import Phaser from 'phaser';
 import { TUNING, type DefenseKind } from '../../tuning';
-import { WIDTH, COLORS, FONT } from '../../core/screen';
+import { WIDTH, HEIGHT, COLORS, FONT } from '../../core/screen';
 import { PERKS, rollOffers, type PerkId } from './perks';
 import { DEF_INFO, DEF_COLOR } from './defenseLooks';
-import { campPushReadyText, outpostHeldText } from './narrative';
+import { campPushReadyText } from './narrative';
 import type { Run } from './run';
 import { rollNames } from './championStats';
 import { drawChampRow } from './dayChampion';
 import { GateVisual } from './gateVisual';
 import { campAssaultScene, champArrivalScene } from './eraFlow';
+import { paintFriendlyOutpost } from './scenery';
 
 const KINDS: DefenseKind[] = ['archer', 'bolt'];
 const MAX_LEVEL = 2;
+
+export interface DaySummary {
+  heldNight: number;
+  bonus: number;
+  heroKills: number;
+  defenseKills: number;
+  champKills?: number;
+  champName?: string;
+  deed?: string;
+}
 
 export class DayScreen {
   readonly offers: PerkId[];
@@ -19,21 +30,22 @@ export class DayScreen {
   private bought = 0;
   private slot = 0;
   private armed = false;
-  private pushNote = '';
   doneY = 548;
   private ui: Phaser.GameObjects.Container;
+  private backdrop: Phaser.GameObjects.Rectangle;
   private marker: Phaser.GameObjects.Rectangle;
 
   constructor(
     private scene: Phaser.Scene,
     private run: Run,
-    private header: string[],
+    private summary: DaySummary,
     private gateBefore: number,
     private gateAfter: number,
     private onChange: () => void,
     private onDone: () => void,
   ) {
     this.offers = rollOffers(run.hp < TUNING.gateHp, run.perks);
+    this.backdrop = scene.add.rectangle(0, 0, WIDTH, HEIGHT, 0x0d0e11, 1).setOrigin(0).setDepth(58);
     this.marker = scene.add.rectangle(0, TUNING.slotY, 44, 44).setStrokeStyle(3, COLORS.full).setDepth(60);
     this.ui = scene.add.container(0, 0).setDepth(60);
     TUNING.slotsX.forEach((x, i) => {
@@ -42,6 +54,12 @@ export class DayScreen {
     });
     this.select(this.firstEmpty());
     scene.time.delayedCall(TUNING.tapDelayMs, () => (this.armed = true));
+  }
+
+  destroy(): void {
+    this.ui.destroy();
+    this.marker.destroy();
+    this.backdrop.destroy();
   }
 
   private tap(fn: () => void): () => void {
@@ -68,10 +86,15 @@ export class DayScreen {
   }
 
   pushCamp(): boolean {
-    const msg = this.run.doCampPush();
-    if (!msg) return false;
-    this.pushNote = msg;
-    this.draw();
+    if (!this.run.doCampPush()) return false;
+    this.onChange();
+    this.armed = false;
+    this.ui.setVisible(false);
+    this.marker.setVisible(false);
+    campAssaultScene(this.scene, this.run.champ?.name ?? 'Your Champion', () => {
+      this.armed = true;
+      this.draw();
+    });
     return true;
   }
 
@@ -98,6 +121,8 @@ export class DayScreen {
     if (!this.run.champHireSceneSeen) {
       this.run.champHireSceneSeen = true;
       this.armed = false;
+      this.ui.setVisible(false);
+      this.marker.setVisible(false);
       champArrivalScene(this.scene, name, () => {
         this.armed = true;
         this.draw();
@@ -115,8 +140,7 @@ export class DayScreen {
 
   done(): void {
     this.run.persist();
-    this.ui.destroy();
-    this.marker.destroy();
+    this.destroy();
     this.onDone();
   }
 
@@ -138,70 +162,85 @@ export class DayScreen {
   private draw(): void {
     const s = this.scene;
     this.ui.removeAll(true);
+    this.ui.setVisible(true);
+    this.marker.setVisible(true);
     const add = <T extends Phaser.GameObjects.GameObject>(o: T) => (this.ui.add(o), o);
-    const text = (x: number, y: number, t: string, size: number, color = '#e6e6e6', bold = false) =>
-      add(s.add.text(x, y, t, { fontFamily: FONT, fontSize: `${size}px`, color, align: 'center', fontStyle: bold ? 'bold' : '' }).setOrigin(0.5));
+    const text = (x: number, y: number, t: string, size: number, color = '#e6e6e6', bold = false, wrap = WIDTH - 36) =>
+      add(s.add.text(x, y, t, { fontFamily: FONT, fontSize: `${size}px`, color, align: 'center', fontStyle: bold ? 'bold' : '', wordWrap: { width: wrap }, lineSpacing: 3 }).setOrigin(0.5, 0));
 
-    add(s.add.rectangle(0, 0, WIDTH, TUNING.gateY - 6, 0x0d0e11, 0.94).setOrigin(0));
-    text(WIDTH / 2, 24, `DAY — after Night ${this.run.night - 1}`, 26, '#ffffff', true);
-    add(
-      s.add
-        .text(WIDTH / 2, 44, this.header.join('\n'), { fontFamily: FONT, fontSize: '12px', color: '#b8c0cc', align: 'center', wordWrap: { width: WIDTH - 30 }, lineSpacing: 2 })
-        .setOrigin(0.5, 0),
-    );
-    GateVisual.drawRepairBar(s, this.ui, 118, this.gateBefore, this.gateAfter);
-    text(WIDTH / 2, 158, `${this.run.gold} gold` + (this.run.timber ? ` · ${this.run.timber} timber` : ''), 20, '#ffe066', true);
+    const sm = this.summary;
+    text(WIDTH / 2, 18, `DAY — after Night ${sm.heldNight}`, 24, '#ffffff', true);
+    text(WIDTH / 2, 48, `Night ${sm.heldNight} held  ·  gate bonus +${sm.bonus}g`, 14, '#c8ccd4', true);
+    let y = 72;
+    const killLine =
+      `Kills — you ${sm.heroKills} · wall ${sm.defenseKills}` + (sm.champName != null ? ` · ${sm.champName} ${sm.champKills ?? 0}` : '');
+    text(WIDTH / 2, y, killLine, 13, '#b8c0cc');
+    y += 26;
+    if (sm.deed) {
+      text(WIDTH / 2, y, sm.deed, 12, '#d6b3ff', false, WIDTH - 32);
+      y += 34;
+    } else y += 8;
+
+    GateVisual.drawRepairBar(s, this.ui, y, this.gateBefore, this.gateAfter);
+    y += 78;
+    text(WIDTH / 2, y, `${this.run.gold} gold` + (this.run.timber ? ` · ${this.run.timber} timber` : ''), 20, '#ffe066', true);
+    y += 28;
 
     const cost = this.cardCost();
-    text(WIDTH / 2, 178, cost ? `HERO CARD — ${cost}g each` : 'HERO CARD — first pick free', 14, '#e6e6e6', true);
+    text(WIDTH / 2, y, cost ? `HERO CARD — ${cost}g each` : 'HERO CARD — first pick free', 14, '#e6e6e6', true);
+    y += 22;
     this.offers.forEach((id, i) => {
       const x = 18 + i * 142;
       const atCap = id !== 'mason' && (this.run.perks[id] ?? 0) >= TUNING.perkCap;
       const can = !this.taken[i] && !atCap && this.run.gold >= cost;
-      const card = add(s.add.rectangle(x, 190, 130, 96, this.taken[i] ? 0x24402a : 0x2a2e36).setOrigin(0).setStrokeStyle(2, can ? COLORS.full : 0x444a55));
-      text(x + 65, 206, PERKS[id].name, 15, '#ffffff', true);
-      text(x + 65, 238, PERKS[id].text, 12);
+      const card = add(s.add.rectangle(x, y, 130, 96, this.taken[i] ? 0x24402a : 0x2a2e36).setOrigin(0).setStrokeStyle(2, can ? COLORS.full : 0x444a55));
+      text(x + 65, y + 16, PERKS[id].name, 15, '#ffffff', true);
+      text(x + 65, y + 38, PERKS[id].text, 11, '#c8ccd4', false, 120);
       const label = this.taken[i] ? 'TAKEN' : atCap ? 'MAX' : cost ? `${cost}g` : 'FREE';
-      text(x + 65, 272, label, 12, this.taken[i] ? '#6fbf73' : '#ffe066', true);
+      text(x + 65, y + 76, label, 12, this.taken[i] ? '#6fbf73' : '#ffe066', true);
       if (can) card.setInteractive().on('pointerup', this.tap(() => this.pick(i)));
     });
+    y += 108;
 
-    text(WIDTH / 2, 304, 'WALL — tap a slot', 14, '#e6e6e6', true);
+    text(WIDTH / 2, y, 'WALL — tap a slot', 14, '#e6e6e6', true);
+    y += 18;
     const b = this.run.slots[this.slot];
     if (!b) {
-      KINDS.forEach((k, i) => this.button(55 + i * 172, 318, 160, 88, DEF_INFO[k].name, DEF_INFO[k].text, TUNING[k].cost[0], DEF_COLOR[k], () => this.build(this.slot, k)));
+      KINDS.forEach((k, i) => this.button(55 + i * 172, y, 160, 88, DEF_INFO[k].name, DEF_INFO[k].text, TUNING[k].cost[0], DEF_COLOR[k], () => this.build(this.slot, k)));
+      y += 96;
     } else if (b.level < MAX_LEVEL) {
       const next = TUNING[b.kind].cost[b.level + 1];
-      this.button(90, 318, 270, 88, `Upgrade ${DEF_INFO[b.kind].name}`, `Lv ${b.level + 1} → ${b.level + 2}\n${this.upgradeText(b.kind)}`, next, DEF_COLOR[b.kind], () => this.build(this.slot));
+      this.button(90, y, 270, 88, `Upgrade ${DEF_INFO[b.kind].name}`, `Lv ${b.level + 1} → ${b.level + 2}\n${this.upgradeText(b.kind)}`, next, DEF_COLOR[b.kind], () => this.build(this.slot));
+      y += 96;
     } else {
-      text(WIDTH / 2, 362, `${DEF_INFO[b.kind].name} maxed`, 15, '#9aa0aa');
+      text(WIDTH / 2, y + 36, `${DEF_INFO[b.kind].name} maxed`, 15, '#9aa0aa');
+      y += 56;
     }
 
-    drawChampRow(s, this.ui, this.run, this.names, 424, text, this.button.bind(this), (i) => this.tap(() => this.hire(i))(), () => this.tap(() => this.tend())());
+    drawChampRow(s, this.ui, this.run, this.names, y + 8, text, this.button.bind(this), (i) => this.tap(() => this.hire(i))(), () => this.tap(() => this.tend())());
+    y += 148;
 
-    const pushY = 544;
     const champName = this.run.champ?.name;
-    if (this.run.canPushCamp()) {
-      text(WIDTH / 2, pushY - 12, 'ERA II — THE CLEARING', 12, '#c9a86a', true);
-      this.button(60, pushY, 330, 84, 'Assault the Camp', campPushReadyText(champName), TUNING.campPushGold, 0x4a6a50, () => {
-        if (!this.pushCamp()) return;
-        this.armed = false;
-        campAssaultScene(s, champName ?? 'Your Champion', () => {
-          this.armed = true;
-          this.draw();
-        });
-      });
-    } else if (this.run.outpostSecured) {
-      text(WIDTH / 2, pushY + 10, outpostHeldText(this.run.timber), 12, '#9ab89a');
+    if (this.run.outpostSecured) {
+      text(WIDTH / 2, y, 'ERA II — OUTPOST HELD', 12, '#9fd0a0', true);
+      y += 16;
+      const panel = s.add.container(WIDTH / 2, y + 36);
+      paintFriendlyOutpost(s, panel);
+      panel.setScale(0.85);
+      this.ui.add(panel);
+      text(WIDTH / 2, y + 78, `Timber ${this.run.timber} · shelter raised beyond the wall`, 12, '#9ab89a');
+      y += 92;
+    } else if (this.run.canPushCamp()) {
+      text(WIDTH / 2, y, 'ERA II — THE CLEARING', 12, '#c9a86a', true);
+      y += 14;
+      this.button(60, y, 330, 84, 'Assault the Camp', campPushReadyText(champName), TUNING.campPushGold, 0x4a6a50, () => this.pushCamp());
+      y += 92;
     } else if (this.run.eraCleared) {
-      text(WIDTH / 2, pushY + 10, 'Save gold to assault the raid camp.', 12, '#9ab89a');
-    }
-    if (this.pushNote) {
-      const style = { fontFamily: FONT, fontSize: '12px', color: '#ffe066', fontStyle: 'bold', align: 'center', wordWrap: { width: WIDTH - 40 } };
-      add(s.add.text(WIDTH / 2, pushY + 40, this.pushNote, style).setOrigin(0.5));
+      text(WIDTH / 2, y + 8, 'Save gold to assault the raid camp.', 12, '#9ab89a');
+      y += 28;
     }
 
-    this.doneY = this.run.canPushCamp() || this.run.outpostSecured || this.run.eraCleared ? 672 : 548;
+    this.doneY = y + 36;
     const doneBtn = add(s.add.rectangle(WIDTH / 2, this.doneY, 300, 54, COLORS.hpGood).setInteractive());
     text(WIDTH / 2, this.doneY, `DONE — Night ${this.run.night}`, 18, '#0d0e11', true);
     doneBtn.on('pointerup', this.tap(() => this.done()));
@@ -215,7 +254,7 @@ export class DayScreen {
     const s = this.scene;
     const can = this.run.gold >= cost;
     const r = s.add.rectangle(x, y, w, h, 0x2a2e36).setOrigin(0).setStrokeStyle(2, can ? color : 0x444a55);
-    const style = { fontFamily: FONT, align: 'center' };
+    const style = { fontFamily: FONT, align: 'center' as const };
     this.ui.add([
       r,
       s.add.text(x + w / 2, y + 16, title, { ...style, fontSize: '15px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5),

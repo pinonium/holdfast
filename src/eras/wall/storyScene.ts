@@ -14,8 +14,8 @@ export function showStoryScene(
   onTap: () => void,
 ): Phaser.GameObjects.Container {
   const style = { fontFamily: FONT, color: '#ffffff', align: 'center' as const };
-  const c = scene.add.container(0, 0).setDepth(110);
-  const bg = scene.add.rectangle(0, 0, WIDTH, HEIGHT, opts.tint ?? 0x0a0c12, 0.94).setOrigin(0).setInteractive();
+  const c = scene.add.container(0, 0).setDepth(200);
+  const bg = scene.add.rectangle(0, 0, WIDTH, HEIGHT, opts.tint ?? 0x0a0c12, 1).setOrigin(0).setInteractive();
   const art = scene.add.container(WIDTH / 2, 200).setDepth(111);
   if (opts.draw) opts.draw(scene, art);
   const title = scene.add
@@ -74,6 +74,21 @@ export function drawCampIllustration(scene: Phaser.Scene, layer: Phaser.GameObje
   g.fillStyle(0xff7040, 0.5);
   g.fillCircle(36, 18, 10);
   const label = scene.add.text(0, 72, 'ENEMY CAMP', { fontFamily: FONT, fontSize: '12px', color: '#c9a86a' }).setOrigin(0.5);
+  layer.add([g, label]);
+}
+
+export function drawOutpostSecuredIllustration(scene: Phaser.Scene, layer: Phaser.GameObjects.Container): void {
+  const g = scene.add.graphics();
+  g.fillStyle(0x4a5a40, 1);
+  g.fillRect(-70, 10, 140, 50);
+  g.fillStyle(0x6a5030, 1);
+  g.fillRect(-40, 22, 32, 28);
+  g.fillTriangle(-40, 22, -24, -6, -8, 22);
+  g.fillRect(10, 26, 30, 24);
+  g.fillTriangle(10, 26, 25, 2, 40, 26);
+  g.fillStyle(0xffc040, 0.7);
+  g.fillCircle(48, 18, 10);
+  const label = scene.add.text(0, 72, 'OUTPOST + SHELTER', { fontFamily: FONT, fontSize: '12px', color: '#9fd0a0', fontStyle: 'bold' }).setOrigin(0.5);
   layer.add([g, label]);
 }
 

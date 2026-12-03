@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { showStoryScene, drawCaptainIllustration, drawCampIllustration, drawChampionPushIllustration } from './storyScene';
+import { showStoryScene, drawCaptainIllustration, drawCampIllustration, drawChampionPushIllustration, drawOutpostSecuredIllustration } from './storyScene';
 import { storyBeat } from './narrative';
 import { TUNING } from '../../tuning';
 
@@ -62,7 +62,7 @@ export function campAssaultScene(scene: Phaser.Scene, champName: string, onDone:
         'Watchfires die. Timber and ground — yours by right of victory.',
         storyBeat(11, 1, champName),
       ],
-      draw: drawChampionPushIllustration,
+      draw: drawOutpostSecuredIllustration,
       tint: 0x0c1218,
     },
     onDone,

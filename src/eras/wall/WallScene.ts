@@ -15,10 +15,10 @@ import { WaveTrack } from './waveTrack';
 import { wavesForNight, nightSpeed, nightHp } from './waves';
 import { Run } from './run';
 import { showCard } from './cards';
-import { DayScreen } from './dayScreen';
+import { DayScreen, type DaySummary } from './dayScreen';
 import { exposeForTests } from './testHook';
 import { paintNightBack } from './scenery';
-import { firstPlayIntro, storyBeat, dawnLine, champDeedLine } from './narrative';
+import { firstPlayIntro, storyBeat, champDeedLine } from './narrative';
 import { FieldChampion } from './fieldChampion';
 import { LevelUpPick } from './levelUp';
 import { newChamp } from './championStats';
@@ -44,8 +44,7 @@ export class WallScene extends Phaser.Scene {
   private track!: WaveTrack;
   private gateVis!: GateVisual;
   private pointerDown = false;
-  private pendingDayHeader: string[] = [];
-  private gradPending = false;
+  private pendingDaySummary: DaySummary | null = null;
 
   constructor() {
     super('wall');
@@ -56,8 +55,7 @@ export class WallScene extends Phaser.Scene {
     this.day = null;
     this.levelUp = null;
     this.champion = null;
-    this.pendingDayHeader = [];
-    this.gradPending = false;
+    this.pendingDaySummary = null;
     if (!data.run) {
       this.run.night = urlNumber('night') ?? this.run.night;
       this.run.timber = Run.timberSaved();
@@ -75,7 +73,7 @@ export class WallScene extends Phaser.Scene {
     this.run.startNight();
     const waves = wavesForNight(this.run.night);
 
-    paintNightBack(this, this.run.eraCleared || this.run.outpostSecured);
+    paintNightBack(this, this.run.eraCleared, this.run.outpostSecured);
     this.gateVis = new GateVisual(this);
     this.gateVis.refresh(this.run.hp);
     this.spawner = new Spawner(waves);
@@ -199,17 +197,28 @@ export class WallScene extends Phaser.Scene {
     const beforeHp = this.run.hp;
     const bonus = this.run.holdNight();
     const afterHp = this.run.hp;
-    const header = [
-      dawnLine(this.run.night - 1, c?.name),
-      `Night ${held} held — gate +${bonus}`,
-      `You ${k.hero} kills · defenses ${k.defense}` + (c ? ` · ${c.name} ${k.champion}` : ''),
-    ];
-    if (c) header.push(champDeedLine(c.name, k.champion, c.wounded, this.run.champRested, firstFall && c.wounded));
-    this.pendingDayHeader = header;
-    this.gradPending = held === TUNING.eraClearNight;
-    if (this.gradPending) {
-      eraGraduation(this, c?.name, () => this.openDay(beforeHp, afterHp));
-    } else this.openDay(beforeHp, afterHp);
+    const deed = c ? champDeedLine(c.name, k.champion, c.wounded, this.run.champRested, firstFall && c.wounded) : undefined;
+    this.pendingDaySummary = {
+      heldNight: held,
+      bonus,
+      heroKills: k.hero,
+      defenseKills: k.defense,
+      champKills: c ? k.champion : undefined,
+      champName: c?.name,
+      deed: c && (k.champion > 0 || c.wounded || this.run.champRested) ? deed : undefined,
+    };
+  const showDay = () => {
+      this.setCombatVisible(false);
+      this.openDay(beforeHp, afterHp);
+    };
+    if (held === TUNING.eraClearNight) eraGraduation(this, c?.name, showDay);
+    else showDay();
+  }
+
+  private setCombatVisible(on: boolean): void {
+    this.hud.setVisible(on);
+    this.gateVis.setVisible(on);
+    this.track?.setVisible?.(on);
   }
 
   private openDay(beforeHp: number, afterHp: number): void {
@@ -221,7 +230,8 @@ export class WallScene extends Phaser.Scene {
       });
       return;
     }
-    this.day = new DayScreen(this, this.run, this.pendingDayHeader, beforeHp, afterHp, () => this.defenses.build(this.run.slots), () =>
+    const summary = this.pendingDaySummary!;
+    this.day = new DayScreen(this, this.run, summary, beforeHp, afterHp, () => this.defenses.build(this.run.slots), () =>
       this.scene.restart({ run: this.run, autostart: true }),
     );
   }
