@@ -1,8 +1,21 @@
 # Holdfast — Design Roadmap (designer-owned)
 
-Owner: lead game designer (Grok Bot, for Daniel Pino). First written 2026-12-01 against `bc8613e` (live at https://pinonium.github.io/holdfast/). Corrected 2026-12-02: the Champion *was* published, then lost to a stale-main publish; M1 restores that code.
+Owner: lead game designer (Grok Bot, for Daniel Pino). First written 2026-12-01 against `bc8613e` (live at https://pinonium.github.io/holdfast/). M1 restored the Champion; **M2** (2026-12-03) adds the Captain finale, Era II opening, and the base-builder spine below.
+
 Daniel's standing ask: *"Don't just react to my feedback. Take my feedback as input to help drive your road map. I'm just providing play feedback, not describing critical next features."*
-So: this doc treats his notes as **symptoms**, names the cause, and picks the milestone order myself. Where he suggested a feature (e.g. "Champion roams beyond the wall") I treat it as a hint about the feeling he wants, not a spec.
+
+## Base-builder spine (Daniel, Dec 3 — the arc to hold in your head)
+
+| Phase | Nights / Era | You feel | Core verbs |
+|---|---|---|---|
+| **Survive the night** | Era I | One more dawn; gate HP matters | Shoot, wall, Champion, Rally |
+| **Graduate** | Night 10 → dawn | Captain falls; camp revealed | Story beats, Era I clear |
+| **Push outward** | Era II start | First assault, first outpost | Assault camp, timber, shelter seed |
+| **Base builder** | Era II–III | Repair, housing, defenses between nights | Camp screen, build slots, automation |
+| **Tower defense** | Later era | Paths, chokepoints, spikes, western gate | Lanes, turrets, routing *(parked — not Era I)* |
+| **Push / nation** | Era III+ | City, multiple camps, offense | Tiers, General, assault maps |
+
+*One sentence:* survive each night at the wall, then invest dawns in camp, housing, and outward pushes until the kingdom grows beyond a single gate.
 
 Note on wording: Daniel says "level 3 / 5 / 8"; I read that as **nights** (the only level-like counter in Era I).
 
@@ -110,12 +123,10 @@ Each ends with the same release gate: `npm run build`, playtest script green, mo
 - **Out:** equipment, multiple heroes, free-roam, permadeath, Era II changes, curve rebalance, art pass, removing sortie/score. Do not rewrite the Champion from scratch.
 - **Success test:** Bot playtest: night 6 Champion earns ≥ 15% of kills and is downed at least once on a stressed night, not on every night; level 8 reached around night 11–12 (not before 9). Daniel test: after one run he can say what the Champion did, unprompted. Publish did not force-push or drop current `main` work.
 
-### M2 — The Captain's Night  *(Era I finale + honest curve)*
-- **Goal:** Make Era I a complete arc: smooth difficulty, defenses that scale, a boss finale, a graduation moment.
-- **Feeling:** Earned climax; "I built this and it held."
-- **In:** replace staircase with one authored curve (fix `round()` HP lumpiness; stop stacking count+HP+speed at once); defender level 4–5 or role upgrades so power grows with threat; authored Night 10 *Captain* (brute escort, banner buff, shield wall); Era I clear screen and save flag; cut score streak/multiplier; persist run at Day (resume after tab kill).
-- **Out:** new enemy art, Era II content, new defense kinds beyond upgrades.
-- **Success test:** Bot with representative builds dies between nights 8–11 for 70% of runs, never wins before 10, never has a night > 1.35× the previous in required DPS; wall not maxed until ≥ night 9; Daniel clears or nearly clears at 12–15 min.
+### M2 — The Captain and the Camp  *(BUILT 2026-12-03)*
+- **Goal:** Night 10 Captain boss, Era I graduation, Era II first assault/outpost, Champion pushes outward, gate/readout + story scenes.
+- **In:** `captain` enemy + Night 10 waves; skippable story scenes; camp on skyline; Assault the Camp (replaces Sortie); tail spawn speedup; spikes cut from Day shop; gate cracks + dawn repair bar; run resume in localStorage; `npm run playtest:m2`.
+- **Next:** M3 seen-ness + M4 full clearing map / base-builder Day loop.
 
 ### M3 — Seen at Night  *(look, narrative, mobile polish)*
 - **Goal:** Make the fiction visible so it stops reading as Asteroids.

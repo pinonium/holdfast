@@ -7,7 +7,7 @@ export const TUNING = {
   gateHp: 100,
   gateY: 690,
   repairBetweenNights: 12,
-  treelineY: 95, // enemies appear here and march toward the wall along the ground
+  treelineY: 68, // spawn line — pulled back so more field shows north of the gate
 
   // --- Tap vs charge shooting ---
   tapMaxHold: 0.14, // release faster than this = quick tap (not a held draw)
@@ -30,6 +30,9 @@ export const TUNING = {
   runner: { gold: 3, radius: 12, hp: 1, speed: 38, gateDamage: 9, points: 20 },
   shield: { gold: 5, radius: 17, hp: 2, speed: 44, gateDamage: 10, points: 25 },
   brute: { gold: 11, radius: 27, hp: 6, speed: 32, gateDamage: 25, points: 60 },
+  captain: { gold: 45, radius: 22, hp: 28, speed: 26, gateDamage: 40, points: 150 },
+  captainBannerR: 130, // escorts near the Captain march faster
+  captainBannerMult: 1.2,
   runnerWindup: 0.55,
   runnerSprintSec: 0.5,
   runnerSprintSpeed: 240,
@@ -41,7 +44,11 @@ export const TUNING = {
   nightSpeedStep: 0.065,
   nightCountStep: 0.42,
   nightGapStep: 0.07,
-  nightHpStep: 0.22,
+  nightHpStep: 0.18,
+  // Once all spawns for the night are out, stragglers speed up so the tail does not drag.
+  tailBoostMax: 1.75,
+  tailRampSec: 9,
+  eraClearNight: 10,
 
   // --- Score ---
   streakPerMult: 4,
@@ -90,21 +97,20 @@ export const TUNING = {
     speed: 1400,
   },
 
-  // --- Era 2 teaser: forest sortie ---
-  sortieMinNight: 8,
-  sortieMinSlots: 4,
-  sortieMinLevel: 1, // every occupied slot at least this level (0-based)
-  sortieTimber: 12,
-  sortieGoldCost: 80,
+  // --- Era II first push (replaces Forest Sortie after Night 10) ---
+  campPushGold: 40,
+  campPushTimber: 18,
+  campShelterGold: 6, // passive fiction: first housing at the outpost
 
   // --- Champion (hired on the Day screen; fights on the field in front of the wall) ---
   champion: {
     hireCost: 120,
     hireMinNight: 4, // can be hired on the Day before this night (after Night 3 holds)
     tendCost: 18, // Tend wounds at dawn costs this x level; skip it and the Champion rests a night
-    anchorX: 300, // where the Champion waits when the field is clear
-    anchorY: 560,
-    leash: 470, // fights no farther than this north of the gate (the wall's archers cover the rest)
+    idleX: 225, // hold ground facing outward — not the gate anchor
+    idleY: 500,
+    patrolY: 430, // will stroll this far north when hunting stragglers
+    leash: 520, // fights no farther than this north of the gate (the wall's archers cover the rest)
     bodyR: 14,
     moveSpeed: 190,
     reach: 10, // swing reach beyond touching
@@ -116,7 +122,7 @@ export const TUNING = {
     engageMax: 3, // at most this many enemies stop to fight the Champion; the rest walk past
     engagePad: 6, // contact range beyond touching
     strikeSec: 1, // engaged enemies strike this often
-    strike: { grunt: 3, runner: 3, shield: 4, brute: 9 },
+    strike: { grunt: 3, runner: 3, shield: 4, brute: 9, captain: 11 },
     xpOwnPer: 1, // XP per enemy point/10 for own kills (grunt 1, runner 2, shield 2.5, brute 6)
     xpShare: 0.18, // share of that XP from everyone else's kills
     xpBase: 16, // XP for level 2; each level after needs xpGrowth times more
@@ -152,5 +158,5 @@ export const TUNING = {
   tapDelayMs: 450,
 } as const;
 
-export type EnemyKind = 'grunt' | 'runner' | 'shield' | 'brute';
+export type EnemyKind = 'grunt' | 'runner' | 'shield' | 'brute' | 'captain';
 export type DefenseKind = 'archer' | 'spikes' | 'bolt';

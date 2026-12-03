@@ -36,7 +36,7 @@ export class Champion {
     this.stats = champStats(data);
     this.hp = this.stats.maxHp;
     this.aura = scene.add.graphics().setDepth(3);
-    this.root = scene.add.container(C.anchorX, C.anchorY).setDepth(9);
+    this.root = scene.add.container(C.idleX, C.idleY).setDepth(9);
     const shadow = scene.add.ellipse(0, 15, 30, 9, 0x000000, 0.4);
     this.figure = scene.add.container(0, 0).setScale(1.2);
     const cape = scene.add.triangle(0, 4, -12, -10, 12, -10, 0, 16, CHAMP_COLOR).setStrokeStyle(1, 0x000000, 0.4);

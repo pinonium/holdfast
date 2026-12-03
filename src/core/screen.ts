@@ -15,6 +15,7 @@ export const COLORS = {
   shield: 0x5b7fa8,
   shieldBar: 0xcfd6e0,
   brute: 0x8e3b56,
+  captain: 0x6b2d4a,
   hpGood: 0x6fbf73,
   hpBad: 0xd9534f,
   white: 0xffffff,

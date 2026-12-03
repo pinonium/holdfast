@@ -35,7 +35,7 @@ export class AutoBow {
     this.aimX = e.root.x;
     this.aimY = e.root.y + e.speed * lead;
     const close = e.root.y > TUNING.gateY - 220;
-    const heavy = !!(e.bar || e.kind === 'brute');
+    const heavy = !!(e.bar || e.kind === 'brute' || e.kind === 'captain');
     const wantTap = !heavy && close && e.root.y > TUNING.gateY - 120;
 
     if (wantTap) {
@@ -62,7 +62,7 @@ export class AutoBow {
 }
 
 function pick(enemies: Enemy[]): Enemy | null {
-  const heavy = enemies.filter((e) => (e.bar || e.kind === 'brute') && e.root.y > TUNING.treelineY + 40);
+  const heavy = enemies.filter((e) => (e.bar || e.kind === 'brute' || e.kind === 'captain') && e.root.y > TUNING.treelineY + 40);
   const pool = heavy.length ? heavy : enemies.filter((e) => e.root.y > TUNING.treelineY);
   if (!pool.length) return null;
   return pool.sort((a, b) => b.root.y - a.root.y)[0];

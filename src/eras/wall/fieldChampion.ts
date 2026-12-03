@@ -27,7 +27,7 @@ export class FieldChampion {
     const data = run.champ!;
     if (run.champFights) {
       this.unit = new Champion(scene, data);
-      this.ai = new ChampionAI(this.unit, enemies, onHit, () => this.fell());
+      this.ai = new ChampionAI(this.unit, enemies, onHit, () => this.fell(), run.eraCleared || run.outpostSecured);
     } else {
       scene.add
         .text(TUNING.champion.rallyBtn.x, TUNING.gateY - 66, `${data.name} rests\nin the keep`, { fontFamily: FONT, fontSize: '11px', color: '#d6b3ff', align: 'center' })

@@ -10,7 +10,8 @@ export interface Enemy {
   kind: EnemyKind;
   root: Phaser.GameObjects.Container;
   body: Phaser.GameObjects.Shape;
-  bar?: Phaser.GameObjects.Rectangle; // shield bar; removed once broken
+  bar?: Phaser.GameObjects.Rectangle;
+  label?: Phaser.GameObjects.Text;
   color: number;
   radius: number;
   hp: number;
@@ -18,8 +19,8 @@ export interface Enemy {
   phase: RunnerPhase;
   phaseLeft: number;
   vx: number;
-  slow: number; // speed multiplier this frame (spikes lower it; resets every frame)
-  held: boolean; // locked in melee with the Champion this frame: stands and fights (resets every frame)
+  slow: number;
+  held: boolean;
 }
 
 export type HitResult = 'blocked' | 'hit' | 'killed';
@@ -27,6 +28,7 @@ export type HitResult = 'blocked' | 'hit' | 'killed';
 /** All enemies on the field: movement, runner sprints, shields, gate hits. */
 export class Enemies {
   readonly list: Enemy[] = [];
+  tailMult = 1;
 
   constructor(
     private scene: Phaser.Scene,
@@ -43,7 +45,7 @@ export class Enemies {
     this.list.push({
       kind,
       ...look,
-      hp: Math.max(1, Math.round(TUNING[kind].hp * this.hpMult)),
+      hp: Math.max(1, Math.ceil(TUNING[kind].hp * this.hpMult)),
       speed: TUNING[kind].speed * this.speedMult * Phaser.Math.FloatBetween(0.92, 1.08),
       phase: 'walk',
       phaseLeft: TUNING.runnerWalkSec * Phaser.Math.FloatBetween(0.5, 1.2),
@@ -54,11 +56,23 @@ export class Enemies {
   }
 
   update(dt: number): void {
+    const captains = this.list.filter((e) => e.kind === 'captain');
     for (let i = this.list.length - 1; i >= 0; i--) {
       const e = this.list[i];
       if (e.held) e.held = false;
-      else if (e.kind === 'runner') this.runner(e, dt * e.slow);
-      else e.root.y += e.speed * e.slow * dt;
+      else {
+        let extra = this.tailMult;
+        if (e.kind !== 'captain' && captains.length) {
+          for (const c of captains) {
+            if (Phaser.Math.Distance.Between(e.root.x, e.root.y, c.root.x, c.root.y) < TUNING.captainBannerR) {
+              extra *= TUNING.captainBannerMult;
+              break;
+            }
+          }
+        }
+        if (e.kind === 'runner') this.runner(e, dt * e.slow * extra);
+        else e.root.y += e.speed * e.slow * extra * dt;
+      }
       e.slow = 1;
       if (e.root.y + e.radius >= TUNING.gateY) {
         this.onGateHit(e);
@@ -68,7 +82,6 @@ export class Enemies {
     }
   }
 
-  /** Runner: walk, freeze and blink (the tell), then sprint at an angle. */
   private runner(e: Enemy, dt: number): void {
     e.phaseLeft -= dt;
     if (e.phase === 'walk') {
@@ -79,7 +92,7 @@ export class Enemies {
       }
     } else if (e.phase === 'windup') {
       e.body.setFillStyle(Math.floor(e.phaseLeft * 14) % 2 ? COLORS.white : e.color);
-      e.root.x += Math.sin(e.phaseLeft * 80) * 0.8; // jitter
+      e.root.x += Math.sin(e.phaseLeft * 80) * 0.8;
       if (e.phaseLeft <= 0) {
         e.body.setFillStyle(e.color);
         e.phase = 'sprint';
@@ -87,7 +100,7 @@ export class Enemies {
         e.vx = Phaser.Math.FloatBetween(-0.45, 0.45) * TUNING.runnerSprintSpeed;
       }
     } else {
-      const s = TUNING.runnerSprintSpeed * this.speedMult;
+      const s = TUNING.runnerSprintSpeed * this.speedMult * this.tailMult;
       e.root.y += s * dt;
       e.root.x = Phaser.Math.Clamp(e.root.x + e.vx * dt, e.radius, WIDTH - e.radius);
       if (e.phaseLeft <= 0) {
@@ -97,7 +110,6 @@ export class Enemies {
     }
   }
 
-  /** Apply a hit. `strong` breaks shields; `underShield` (spikes) skips the shield entirely. */
   damage(e: Enemy, amount: number, strong: boolean, underShield = false): HitResult {
     if (e.bar && !underShield) {
       if (!strong) {
@@ -111,9 +123,10 @@ export class Enemies {
     e.hp -= amount;
     if (e.hp > 0) {
       flash(this.scene, e.body, e.color, TUNING.hitFlashMs);
-      e.root.y -= 6; // tiny knockback
+      e.root.y -= 6;
       return 'hit';
     }
+    if (e.kind === 'captain') floatText(this.scene, e.root.x, e.root.y - 40, 'The Captain falls!', '#ffe066', 18);
     pop(this.scene, e.root.x, e.root.y, e.radius, e.color);
     this.remove(e);
     return 'killed';

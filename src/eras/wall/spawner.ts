@@ -8,6 +8,7 @@ export class Spawner {
   readonly waveStarts: number[] = [];
   readonly totalTime: number;
   private t = 0;
+  private tailSince = 0;
 
   constructor(waves: Wave[]) {
     let at = TUNING.firstSpawnAt;
@@ -27,12 +28,24 @@ export class Spawner {
     this.queue.length = 0;
   }
 
+  /** Test hook: simulate time after the last spawn. */
+  advanceTail(sec: number): void {
+    this.tailSince += sec;
+  }
+
   /** Advance time; returns kinds to spawn this frame. */
   update(dt: number): EnemyKind[] {
     this.t += dt;
     const out: EnemyKind[] = [];
     while (this.queue.length && this.queue[0].at <= this.t) out.push(this.queue.shift()!.kind);
+    if (!this.queue.length) this.tailSince += dt;
     return out;
+  }
+
+  /** Speed multiplier for stragglers after the last spawn. */
+  get tailBoost(): number {
+    if (this.tailSince <= 0) return 1;
+    return 1 + (TUNING.tailBoostMax - 1) * Math.min(1, this.tailSince / TUNING.tailRampSec);
   }
 
   get done(): boolean {

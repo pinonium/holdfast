@@ -9,15 +9,13 @@ const C = TUNING.champion;
 export type ChampMode = 'idle' | 'chase' | 'fight' | 'rally' | 'down';
 
 /**
- * The Champion's brain: waits near the gate, walks out to the nearest threat inside the leash
- * (shields and brutes first), trades blows in melee, and answers Rally with a dash and slams.
- * Up to `engageMax` enemies stop to fight it; everyone else keeps marching on the wall.
+ * Champion brain: holds a forward line, hunts stragglers, pushes toward the treeline — not the gate.
  */
 export class ChampionAI {
   mode: ChampMode = 'idle';
   engaged = 0;
-  rallyLeft = 0; // seconds left on the current Rally order
-  rallyCd = 0; // seconds until Rally is ready again
+  rallyLeft = 0;
+  rallyCd = 0;
   private target: Enemy | null = null;
   private swingLeft = 0.3;
   private slamsLeft = 0;
@@ -28,13 +26,13 @@ export class ChampionAI {
     private enemies: Enemies,
     private onHit: (e: Enemy, r: HitResult) => void,
     private onFall: () => void,
+    private pushOut = false,
   ) {}
 
   get rallyReady(): boolean {
     return !this.champ.down && this.rallyCd <= 0;
   }
 
-  /** Rally: dash to the strongest foe in reach and slam. Returns false if no foe is in reach. */
   rally(): boolean {
     if (!this.rallyReady) return false;
     const t = this.strongest(C.leash + C.rallyReachPlus);
@@ -65,21 +63,29 @@ export class ChampionAI {
   }
 
   private fightStep(dt: number): void {
-    if (!this.target || !this.inLeash(this.target, C.leash + 30)) this.target = this.pickTarget();
-    const t = this.target;
+    const near = this.nearestInLeash(C.leash);
+    if (!this.target || !this.inLeash(this.target, C.leash + 20)) this.target = this.pickTarget();
+    const t = this.target ?? near;
     if (!t) {
       this.mode = 'idle';
-      this.moveTo(C.anchorX, C.anchorY, C.moveSpeed, dt);
+      const aimY = this.pushOut ? C.patrolY : C.idleY;
+      const aimX = C.idleX;
+      const dx = aimX - this.champ.x;
+      const dy = aimY - this.champ.y;
+      if (Math.hypot(dx, dy) > 14) this.moveTo(aimX, aimY, C.moveSpeed * 0.35, dt);
+      else this.champ.walk(0, 0, dt);
       return;
     }
+    this.target = t;
     if (this.touching(t)) {
       this.mode = 'fight';
       this.champ.walk(0, 0, dt);
       this.swingLeft -= dt;
-      if (this.swingLeft <= 0) this.strike(t, this.champ.stats.damage, false);
+      if (this.swingLeft <= 0) this.strike(t, this.champ.stats.damage, t.kind === 'captain');
     } else {
       this.mode = 'chase';
-      this.moveTo(t.root.x, t.root.y + t.radius + C.bodyR, C.moveSpeed, dt);
+      const chaseY = Math.min(t.root.y + t.radius + C.bodyR, C.idleY + 40);
+      this.moveTo(t.root.x, chaseY, C.moveSpeed, dt);
     }
   }
 
@@ -101,7 +107,6 @@ export class ChampionAI {
     if (--this.slamsLeft <= 0) this.rallyLeft = 0;
   }
 
-  /** Rally slam: hits everything around, breaks shields, knocks foes back. */
   private slam(): void {
     this.champ.swing(this.target?.root.x ?? this.champ.x, true);
     const dmg = this.champ.stats.damage * C.rallySlamMult;
@@ -125,7 +130,6 @@ export class ChampionAI {
     for (const e of near) if (this.enemies.list.includes(e)) this.onHit(e, this.enemies.damage(e, dmg * C.cleaveDmg, true));
   }
 
-  /** Enemies touching the Champion (closest first, at most engageMax) stop and strike it. */
   private takeBlows(dt: number): void {
     const close = this.enemies.list
       .map((e) => ({ e, d: Phaser.Math.Distance.Between(this.champ.x, this.champ.y, e.root.x, e.root.y) - e.radius }))
@@ -142,8 +146,9 @@ export class ChampionAI {
         continue;
       }
       this.strikes.set(e, C.strikeSec);
-      e.root.y += 4; // lunge
-      if (this.champ.hurt(C.strike[e.kind])) {
+      e.root.y += 4;
+      const strike = C.strike[e.kind];
+      if (this.champ.hurt(strike)) {
         this.strikes.clear();
         this.engaged = 0;
         this.onFall();
@@ -152,33 +157,47 @@ export class ChampionAI {
     }
   }
 
-  /** Nearest threat inside the leash; shields and brutes count as much closer. */
+  private nearestInLeash(leash: number): Enemy | null {
+    let best: Enemy | null = null;
+    let bestD = Infinity;
+    for (const e of this.enemies.list) {
+      if (!this.inLeash(e, leash)) continue;
+      const d = Phaser.Math.Distance.Between(this.champ.x, this.champ.y, e.root.x, e.root.y);
+      if (d < bestD) [best, bestD] = [e, d];
+    }
+    return best;
+  }
+
   private pickTarget(): Enemy | null {
     let best: Enemy | null = null;
     let bestScore = Infinity;
     for (const e of this.enemies.list) {
       if (!this.inLeash(e, C.leash)) continue;
       const d = Phaser.Math.Distance.Between(this.champ.x, this.champ.y, e.root.x, e.root.y);
-      const score = d - (e.bar || e.kind === 'brute' ? 140 : 0) - (e.root.y - TUNING.gateY + C.leash) * 0.3;
+      const north = TUNING.gateY - e.root.y;
+      const score =
+        d -
+        (e.kind === 'captain' ? 200 : 0) -
+        (e.bar || e.kind === 'brute' ? 120 : 0) -
+        north * 0.45;
       if (score < bestScore) [best, bestScore] = [e, score];
     }
     return best;
   }
 
-  /** Strongest foe within `reach` px north of the gate (for Rally). */
   private strongest(reach: number): Enemy | null {
     let best: Enemy | null = null;
     let bestScore = -Infinity;
     for (const e of this.enemies.list) {
       if (!this.inLeash(e, reach)) continue;
-      const score = e.hp * (e.bar ? 2 : 1) * (e.kind === 'brute' ? 2 : 1) + e.root.y * 0.01;
+      const score = e.hp * (e.bar ? 2 : 1) * (e.kind === 'brute' || e.kind === 'captain' ? 2.5 : 1) + e.root.y * 0.01;
       if (score > bestScore) [best, bestScore] = [e, score];
     }
     return best;
   }
 
   private inLeash(e: Enemy, leash: number): boolean {
-    return e.root.y >= TUNING.gateY - leash && e.root.y > TUNING.treelineY + 30;
+    return e.root.y >= TUNING.gateY - leash && e.root.y > TUNING.treelineY + 20;
   }
 
   private touching(e: Enemy): boolean {

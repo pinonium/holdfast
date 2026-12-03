@@ -50,19 +50,22 @@ const CARD_PREF = ['autobow', 'quick', 'pierce', 'swift', 'crit', 'mason'];
 const SKILL_PREF = ['vigor', 'might', 'bulwark', 'cleave', 'swift', 'banner', 'fury'];
 const RALLY = { x: 392, y: 772 };
 const BUILD_PLAN = [
-  [1, 'archer', 1], [2, 'archer', 1], [0, 'bolt', 1], [3, 'spikes', 1],
-  [1, 'archer', 2], [2, 'archer', 2], [0, 'bolt', 2], [3, 'spikes', 2],
-  [1, 'archer', 3], [2, 'archer', 3], [0, 'bolt', 3], [3, 'spikes', 3],
+  [1, 'archer', 1], [2, 'archer', 1], [0, 'bolt', 1], [3, 'archer', 1],
+  [1, 'archer', 2], [2, 'archer', 2], [0, 'bolt', 2], [3, 'archer', 2],
+  [1, 'archer', 3], [2, 'archer', 3], [0, 'bolt', 3], [3, 'archer', 3],
 ];
 
 async function shop(b, strategy) {
   await b.page.evaluate(({ strategy, CARD_PREF, BUILD_PLAN }) => {
     const d = window.holdfast.day;
+    if (!d?.offers) return;
     const s = window.holdfast.state();
     const best = () => {
       const o = d.offers();
+      if (!o?.length) return 0;
       if (s.hp < 55 && o.includes('mason')) return o.indexOf('mason');
-      return o.map((id, i) => [CARD_PREF.indexOf(id), i]).sort((a, b) => a[0] - b[0])[0][1];
+      const ranked = o.map((id, i) => [CARD_PREF.indexOf(id), i]).sort((a, b) => a[0] - b[0]);
+      return ranked[0]?.[1] ?? 0;
     };
     d.pick(best());
     if (strategy === 'captain') {
@@ -78,7 +81,7 @@ async function shop(b, strategy) {
         if (have >= level) continue;
         if (!d.build(slot, kind)) break;
       }
-      if (window.holdfast.state().sortieReady) d.sortie();
+      if (window.holdfast.state().campPushReady) d.pushCamp();
     }
   }, { strategy, CARD_PREF, BUILD_PLAN });
 }
@@ -123,6 +126,10 @@ async function play(b, kind, hooks = {}) {
     }
     if (s.phase === 'day') {
       if (hooks.onDay) await hooks.onDay(s);
+      for (let t = 0; t < 8 && !(await b.state()).day?.offers; t++) {
+        await b.tap(225, 400);
+        await sleep(350);
+      }
       await shop(b, kind);
       if (hooks.afterShop) await hooks.afterShop(s);
       await sleep(550);
@@ -175,7 +182,7 @@ await Promise.all(
     const b = await open();
     const fps = [];
     const perNight = [];
-    let tookCharge = false, tookDay = false, tookSortie = false, tookLate = false;
+    let tookCharge = false, tookDay = false, tookCamp = false, tookLate = false;
     let maxEngaged = 0, pickDuringNight = 0;
     const champLevel = [], fallNights = [], rallies = [];
     let lastRally = false;
@@ -210,10 +217,10 @@ await Promise.all(
           await sleep(200);
           await shot(b, 'day-story');
         }
-        if (i === 0 && !tookSortie && st.sortieReady) {
-          tookSortie = true;
+        if (i === 0 && !tookCamp && st.campPushReady) {
+          tookCamp = true;
           await sleep(150);
-          await shot(b, 'clearing-sortie');
+          await shot(b, 'clearing-camp');
         }
       },
     });

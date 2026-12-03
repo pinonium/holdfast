@@ -23,6 +23,8 @@ import { FieldChampion } from './fieldChampion';
 import { LevelUpPick } from './levelUp';
 import { newChamp } from './championStats';
 import { power } from './difficulty';
+import { GateVisual } from './gateVisual';
+import { captainNightIntro, eraGraduation } from './eraFlow';
 
 type Phase = 'card' | 'night' | 'paused' | 'day' | 'over';
 
@@ -40,29 +42,42 @@ export class WallScene extends Phaser.Scene {
   private shots!: Projectiles;
   private hud!: Hud;
   private track!: WaveTrack;
+  private gateVis!: GateVisual;
   private pointerDown = false;
-  private gate!: Phaser.GameObjects.Rectangle;
+  private pendingDayHeader: string[] = [];
+  private gradPending = false;
 
   constructor() {
     super('wall');
   }
 
   create(data: { run?: Run; autostart?: boolean }): void {
-    this.run = data.run ?? new Run();
+    this.run = data.run ?? Run.resume() ?? new Run();
     this.day = null;
     this.levelUp = null;
     this.champion = null;
+    this.pendingDayHeader = [];
+    this.gradPending = false;
     if (!data.run) {
-      this.run.night = urlNumber('night') ?? 1;
+      this.run.night = urlNumber('night') ?? this.run.night;
       this.run.timber = Run.timberSaved();
       this.testChampion(urlNumber('champ'));
-      this.run.gold = urlNumber('gold') ?? 0; // test shortcut: ?gold=200
+      const gold = urlNumber('gold');
+      if (gold) this.run.gold = gold;
+      const hp = urlNumber('hp');
+      if (hp) this.run.hp = hp;
+      if (urlNumber('era')) this.run.eraCleared = true;
+      if (urlNumber('outpost')) {
+        this.run.eraCleared = true;
+        this.run.outpostSecured = true;
+      }
     }
     this.run.startNight();
     const waves = wavesForNight(this.run.night);
 
-    paintNightBack(this);
-    this.gate = this.add.rectangle(0, TUNING.gateY, WIDTH, 10, 0x8a8f99).setOrigin(0, 0.5).setDepth(6);
+    paintNightBack(this, this.run.eraCleared || this.run.outpostSecured);
+    this.gateVis = new GateVisual(this);
+    this.gateVis.refresh(this.run.hp);
     this.spawner = new Spawner(waves);
     this.enemies = new Enemies(this, nightSpeed(this.run.night), nightHp(this.run.night), (e) => this.gateHit(e));
     const onHit = (e: Enemy, r: HitResult, o: Owner) => this.onHit(e, r, o);
@@ -75,7 +90,7 @@ export class WallScene extends Phaser.Scene {
     this.hud = new Hud(this, this.run, !!this.run.champ);
     this.track = new WaveTrack(this, waves, this.spawner);
     onPress(this, {
-      accept: (_x, y) => y <= TUNING.gateY, // the strip below the gate is for buttons (RALLY), never shots
+      accept: (_x, y) => y <= TUNING.gateY,
       down: (x, y) => this.down(x, y),
       move: (x, y) => this.bow.aim(x, y),
       up: (x, y) => this.up(x, y),
@@ -90,15 +105,16 @@ export class WallScene extends Phaser.Scene {
   update(_t: number, deltaMs: number): void {
     if (this.phase !== 'night') return;
     const dt = Math.min(deltaMs / 1000, 0.05);
+    this.enemies.tailMult = this.spawner.tailBoost;
     for (const kind of this.spawner.update(dt)) this.enemies.spawn(kind);
     this.defenses.update(dt);
-    this.champion?.update(dt); // before enemies: marks who is locked in melee this frame
+    this.champion?.update(dt);
     this.enemies.update(dt);
     this.bow.update(dt);
     if (this.run.hero.autoBow > 0 && !this.pointerDown) this.autoBow.update(dt, this.enemies.list);
     this.shots.update(dt);
     this.track.update(this.spawner);
-    if (this.phase === 'night' && this.spawner.done && this.enemies.list.length === 0) this.nightHeld();
+    if (this.spawner.done && this.enemies.list.length === 0) this.nightHeld();
   }
 
   private down(x: number, y: number): void {
@@ -133,6 +149,7 @@ export class WallScene extends Phaser.Scene {
       flyGold(this, e.root.x, e.root.y, g, () => this.hud.bumpGold(this.run.gold));
     }
     this.hud.refresh(this.run);
+    this.gateVis.refresh(this.run.hp);
   }
 
   private onShotDone(r: ShotReport): void {
@@ -150,55 +167,65 @@ export class WallScene extends Phaser.Scene {
     this.run.hp -= TUNING[e.kind].gateDamage;
     this.run.breakStreak();
     this.hud.refresh(this.run);
+    this.gateVis.refresh(this.run.hp);
     shake(this, TUNING.gateShake, TUNING.gateShakeMs);
-    this.gate.setFillStyle(0xd9534f);
-    this.time.delayedCall(90, () => this.gate.setFillStyle(0x8a8f99));
+    this.gateVis.flashHit();
     if (this.run.hp <= 0 && this.phase === 'night') this.runOver();
   }
 
   private intro(): void {
     this.phase = 'card';
     const fresh = this.run.night === 1 && this.run.nightsHeld === 0;
+    const goNight = () => {
+      if (this.run.night === TUNING.eraClearNight) {
+        captainNightIntro(this, () => (this.phase = 'night'));
+      } else this.phase = 'night';
+    };
     const lines = fresh
       ? firstPlayIntro()
       : [storyBeat(this.run.night, 0, this.run.champ?.name), 'Tap swarms close. Hold to break shields and reach the treeline.'];
     const title = this.run.night === 1 ? 'HOLDFAST' : `NIGHT ${this.run.night}`;
-    showCard(this, { title, lines, prompt: `tap to defend Night ${this.run.night}`, tint: 0x0d0e11 }, () => (this.phase = 'night'));
+    showCard(this, { title, lines, prompt: `tap to defend Night ${this.run.night}`, tint: 0x0d0e11 }, goNight);
   }
 
   private nightHeld(): void {
     this.phase = 'day';
     this.bow.cancel();
     this.autoBow.reset();
+    const held = this.run.night;
     const k = this.run.nightKills;
     const c = this.run.champ;
     const firstFall = !!c && c.falls === 0;
+    const beforeHp = this.run.hp;
     const bonus = this.run.holdNight();
+    const afterHp = this.run.hp;
     const header = [
       dawnLine(this.run.night - 1, c?.name),
-      `Night ${this.run.night - 1} held — gate +${bonus}, repaired +${TUNING.repairBetweenNights}`,
+      `Night ${held} held — gate +${bonus}`,
       `You ${k.hero} kills · defenses ${k.defense}` + (c ? ` · ${c.name} ${k.champion}` : ''),
     ];
     if (c) header.push(champDeedLine(c.name, k.champion, c.wounded, this.run.champRested, firstFall && c.wounded));
-    this.openDay(header);
+    this.pendingDayHeader = header;
+    this.gradPending = held === TUNING.eraClearNight;
+    if (this.gradPending) {
+      eraGraduation(this, c?.name, () => this.openDay(beforeHp, afterHp));
+    } else this.openDay(beforeHp, afterHp);
   }
 
-  /** Dawn: Champion level-up picks first (one per level gained), then the Day screen. */
-  private openDay(header: string[]): void {
+  private openDay(beforeHp: number, afterHp: number): void {
     const c = this.run.champ;
     if (c && c.pending > 0) {
       this.levelUp = new LevelUpPick(this, c, () => {
         this.levelUp = null;
-        this.openDay(header);
+        this.openDay(beforeHp, afterHp);
       });
       return;
     }
-    this.day = new DayScreen(this, this.run, header, () => this.defenses.build(this.run.slots), () =>
+    this.day = new DayScreen(this, this.run, this.pendingDayHeader, beforeHp, afterHp, () => this.defenses.build(this.run.slots), () =>
       this.scene.restart({ run: this.run, autostart: true }),
     );
   }
 
-  /** Test shortcut: ?champ=N starts with a hired Champion at level N. */
   private testChampion(level: number | undefined): void {
     if (!level) return;
     this.run.champ = newChamp('Aldric');
@@ -212,6 +239,7 @@ export class WallScene extends Phaser.Scene {
   private runOver(): void {
     this.phase = 'over';
     this.bow.cancel();
+    Run.clearResume();
     const { previous, isNew } = this.run.saveBest();
     const n = this.run.nightsHeld;
     const share = this.run.killShare;

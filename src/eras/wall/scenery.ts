@@ -2,15 +2,13 @@ import Phaser from 'phaser';
 import { TUNING } from '../../tuning';
 import { WIDTH, HEIGHT, COLORS } from '../../core/screen';
 
-/** Sky, moon, torches, keep silhouette, treeline — read as siege at night, not space. */
-export function paintNightBack(scene: Phaser.Scene): void {
+/** Sky, moon, treeline, keep — and the enemy camp north of the wall once Era I ends. */
+export function paintNightBack(scene: Phaser.Scene, showCamp = false): void {
   const g = scene.add.graphics().setDepth(0);
   g.fillGradientStyle(0x0a0c14, 0x0a0c14, 0x1a1f2a, 0x1a1f2a, 1);
   g.fillRect(0, 0, WIDTH, TUNING.gateY);
-  // moon
   scene.add.circle(WIDTH - 72, 88, 22, 0xe8e4d0, 0.85).setDepth(1);
   scene.add.circle(WIDTH - 64, 82, 20, 0x1a1f2a, 0.9).setDepth(1);
-  // distant forest silhouettes
   const trees = scene.add.graphics().setDepth(2);
   trees.fillStyle(0x0d1410, 1);
   for (let x = -10; x < WIDTH + 20; x += 28) {
@@ -19,13 +17,22 @@ export function paintNightBack(scene: Phaser.Scene): void {
   }
   trees.fillStyle(0x142018, 1);
   trees.fillRect(0, TUNING.treelineY, WIDTH, 18);
-  // torch glow by hero
+  if (showCamp) {
+    const camp = scene.add.graphics().setDepth(2.5);
+    camp.fillStyle(0x3a2820, 1);
+    camp.fillRect(WIDTH / 2 - 55, TUNING.treelineY - 8, 110, 38);
+    camp.fillStyle(0xc0564b, 0.9);
+    camp.fillRect(WIDTH / 2 + 20, TUNING.treelineY + 4, 10, 22);
+    camp.fillStyle(0xff8040, 0.55);
+    camp.fillCircle(WIDTH / 2 + 25, TUNING.treelineY + 2, 11);
+    camp.fillStyle(0x1a100c, 1);
+    camp.fillTriangle(WIDTH / 2 - 90, TUNING.treelineY + 6, WIDTH / 2 - 30, TUNING.treelineY - 34, WIDTH / 2 + 10, TUNING.treelineY + 6);
+  }
   const torch = scene.add.circle(WIDTH / 2 - 50, TUNING.gateY + 10, 48, 0xffa040, 0.12).setDepth(3);
   scene.add.circle(WIDTH / 2 + 50, TUNING.gateY + 10, 48, 0xffa040, 0.12).setDepth(3);
   scene.add.rectangle(WIDTH / 2 - 50, TUNING.gateY + 24, 6, 18, 0x6a5030).setDepth(4);
   scene.add.rectangle(WIDTH / 2 + 50, TUNING.gateY + 24, 6, 18, 0x6a5030).setDepth(4);
   scene.tweens.add({ targets: torch, alpha: 0.08, duration: 900, yoyo: true, repeat: -1 });
-  // keep battlements behind gate
   const wall = scene.add.graphics().setDepth(4);
   wall.fillStyle(0x2c3038, 1);
   wall.fillRect(0, TUNING.gateY - 42, WIDTH, 38);
@@ -33,5 +40,4 @@ export function paintNightBack(scene: Phaser.Scene): void {
   for (let x = 8; x < WIDTH; x += 36) wall.fillRect(x, TUNING.gateY - 52, 22, 12);
   wall.fillStyle(COLORS.ground, 1);
   wall.fillRect(0, TUNING.gateY + 6, WIDTH, HEIGHT - TUNING.gateY - 6);
-  scene.add.rectangle(0, TUNING.gateY, WIDTH, 10, COLORS.gate).setOrigin(0, 0.5).setDepth(5);
 }

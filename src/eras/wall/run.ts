@@ -5,6 +5,7 @@ import { addXp, newChamp, tendCost, type ChampData } from './championStats';
 
 const BEST_KEY = 'holdfast.best';
 const TIMBER_KEY = 'holdfast.timber';
+const RUN_KEY = 'holdfast.run';
 
 export interface Best {
   night: number;
@@ -17,6 +18,20 @@ export interface Built {
 }
 
 export type Owner = 'hero' | 'defense' | 'champion';
+
+export interface RunSnapshot {
+  night: number;
+  hp: number;
+  score: number;
+  gold: number;
+  perks: Perks;
+  slots: (Built | null)[];
+  champ: ChampData | null;
+  timber: number;
+  eraCleared: boolean;
+  outpostSecured: boolean;
+  champHireSceneSeen: boolean;
+}
 
 export class Run {
   night = 1;
@@ -31,10 +46,44 @@ export class Run {
   nightKills: Record<Owner, number> = { hero: 0, defense: 0, champion: 0 };
   champ: ChampData | null = null;
   champFellTonight = false;
-  champRested = false; // sat out the night that just ended
+  champRested = false;
   hero: HeroStats = heroStats({});
   timber = 0;
-  sortieDone = false;
+  eraCleared = false;
+  outpostSecured = false;
+  champHireSceneSeen = false;
+  lastGateHpBeforeRepair: number = TUNING.gateHp;
+
+  static resume(): Run | null {
+    const snap = load<RunSnapshot | null>(RUN_KEY, null);
+    if (!snap?.night) return null;
+    const run = new Run();
+    Object.assign(run, snap);
+    run.hero = heroStats(run.perks);
+    run.nightKills = { hero: 0, defense: 0, champion: 0 };
+    return run;
+  }
+
+  persist(): void {
+    const snap: RunSnapshot = {
+      night: this.night,
+      hp: this.hp,
+      score: this.score,
+      gold: this.gold,
+      perks: this.perks,
+      slots: this.slots,
+      champ: this.champ,
+      timber: this.timber,
+      eraCleared: this.eraCleared,
+      outpostSecured: this.outpostSecured,
+      champHireSceneSeen: this.champHireSceneSeen,
+    };
+    save(RUN_KEY, snap);
+  }
+
+  static clearResume(): void {
+    save(RUN_KEY, null);
+  }
 
   get mult(): number {
     return Math.min(TUNING.maxMult, 1 + Math.floor(this.streak / TUNING.streakPerMult));
@@ -44,7 +93,6 @@ export class Run {
     return this.night - 1;
   }
 
-  /** Share of all kills per owner, 0..100 each. */
   get killShare(): Record<Owner, number> {
     const k = this.kills;
     const t = Math.max(1, k.hero + k.defense + k.champion);
@@ -52,7 +100,6 @@ export class Run {
     return { hero: p(k.hero), defense: p(k.defense), champion: p(k.champion) };
   }
 
-  /** The Champion can be hired on the Day before this night or later. */
   get canHireChamp(): boolean {
     return !this.champ && this.night >= TUNING.champion.hireMinNight;
   }
@@ -64,7 +111,6 @@ export class Run {
     return true;
   }
 
-  /** Tend the fallen Champion's wounds at dawn so it rides out tonight. */
   tendChamp(): boolean {
     const c = this.champ;
     if (!c || !c.wounded || this.gold < tendCost(c)) return false;
@@ -73,15 +119,8 @@ export class Run {
     return true;
   }
 
-  /** Is the Champion on the field tonight? (Wounded and untended = rests in the keep.) */
   get champFights(): boolean {
     return !!this.champ && !this.champ.wounded;
-  }
-
-  get automated(): boolean {
-    const built = this.slots.filter(Boolean) as Built[];
-    if (built.length < TUNING.sortieMinSlots) return false;
-    return built.every((b) => b.level >= TUNING.sortieMinLevel);
   }
 
   addPerk(id: PerkId): void {
@@ -103,7 +142,6 @@ export class Run {
     return p;
   }
 
-  /** A kill: count it, bank the gold, feed the Champion XP. Returns Champion levels gained. */
   kill(owner: Owner, gold: number, points: number): number {
     this.kills[owner]++;
     this.nightKills[owner]++;
@@ -131,10 +169,14 @@ export class Run {
 
   holdNight(): number {
     this.settleChamp();
+    const heldNight = this.night;
+    if (heldNight === TUNING.eraClearNight) this.eraCleared = true;
+    this.lastGateHpBeforeRepair = this.hp;
     const bonus = Math.max(0, Math.round(this.hp)) * TUNING.nightBonusPerHp;
     this.score += bonus;
     this.night++;
     this.hp = Math.min(TUNING.gateHp, this.hp + TUNING.repairBetweenNights);
+    this.persist();
     return bonus;
   }
 
@@ -144,7 +186,6 @@ export class Run {
     this.champRested = false;
   }
 
-  /** Dawn bookkeeping: a fall wounds the Champion; a night of rest heals it for free. */
   private settleChamp(): void {
     const c = this.champ;
     if (!c) return;
@@ -157,23 +198,19 @@ export class Run {
     }
   }
 
-  canSortie(): boolean {
-    return (
-      !this.sortieDone &&
-      this.night >= TUNING.sortieMinNight &&
-      this.automated &&
-      this.gold >= TUNING.sortieGoldCost
-    );
+  canPushCamp(): boolean {
+    return this.eraCleared && !this.outpostSecured && !!this.champ && this.gold >= TUNING.campPushGold;
   }
 
-  doSortie(): string {
-    if (!this.canSortie()) return '';
-    this.gold -= TUNING.sortieGoldCost;
-    this.sortieDone = true;
-    const haul = TUNING.sortieTimber + (this.night >= 10 ? 4 : 0);
+  doCampPush(): string {
+    if (!this.canPushCamp()) return '';
+    this.gold -= TUNING.campPushGold;
+    this.outpostSecured = true;
+    const haul = TUNING.campPushTimber;
     this.timber += haul;
     save(TIMBER_KEY, this.timber);
-    return `${this.champ?.name ?? 'Your scouts'} clear${this.champ ? 's' : ''} the forest edge — +${haul} timber. Era II: The Clearing — soon.`;
+    this.persist();
+    return `${this.champ?.name ?? 'Your company'} takes the raid camp — +${haul} timber. First outpost and shelter claimed.`;
   }
 
   saveBest(): { previous: Best; isNew: boolean } {

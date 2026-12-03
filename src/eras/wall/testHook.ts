@@ -15,12 +15,15 @@ export function exposeForTests(s: WallScene): void {
       canFire: s.bow.canFire,
       autoBow: s.run.hero.autoBow,
       wave: s.spawner.currentWave,
+      tailBoost: s.spawner.tailBoost,
       kills: { ...s.run.kills },
       nightKills: { ...s.run.nightKills },
       perks: { ...s.run.perks },
       slots: s.run.slots.map((b) => (b ? `${b.kind}${b.level + 1}` : null)),
       timber: s.run.timber,
-      sortieReady: s.run.canSortie(),
+      eraCleared: s.run.eraCleared,
+      outpostSecured: s.run.outpostSecured,
+      campPushReady: s.run.canPushCamp(),
       power: s.power,
       champion: s.champion?.state() ?? (s.run.champ ? { name: s.run.champ.name, level: s.run.champ.level, pending: s.run.champ.pending, wounded: s.run.champ.wounded, kills: s.run.champ.kills, falls: s.run.champ.falls } : null),
       canHire: s.run.canHireChamp,
@@ -41,7 +44,7 @@ export function exposeForTests(s: WallScene): void {
       cardCost: () => s.day?.cardCost() ?? 0,
       pick: (i: number) => s.day?.pick(i) ?? false,
       build: (slot: number, kind?: DefenseKind) => s.day?.build(slot, kind) ?? false,
-      sortie: () => s.day?.sortie() ?? false,
+      pushCamp: () => s.day?.pushCamp() ?? false,
       select: (slot: number) => s.day?.select(slot),
       done: () => s.day?.done(),
       doneY: () => s.day?.doneY ?? 0,
@@ -52,13 +55,13 @@ export function exposeForTests(s: WallScene): void {
     levelPick: (i: number) => s.levelUp?.pick(i) ?? false,
     rally: () => s.champion?.rally() ?? false,
     debug: {
-      /** Wound the Champion on the field (screenshots / fall tests). */
       hurtChampion: (n: number) => s.champion?.hurt(n) ?? false,
-      /** End the night now as if held: clears the field and the rest of the spawn list. */
       skipNight: () => {
         s.spawner.skipRest();
         s.enemies.clear();
       },
+      skipSpawns: () => s.spawner.skipRest(),
+      advanceTail: (sec: number) => s.spawner.advanceTail(sec),
     },
   };
 }

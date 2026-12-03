@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "playtest": "node scripts/playtest.mjs",
-    "playtest:m1": "node scripts/playtest-m1.mjs"
+    "playtest:m1": "node scripts/playtest-m1.mjs",
+    "playtest:m2": "node scripts/playtest-m2.mjs"
   },
   "dependencies": {
     "phaser": "^3.90.0"

@@ -123,7 +123,7 @@ export class Defenses {
         if (e.bar) continue;
         if (Phaser.Math.Distance.Between(p.x, p.y, e.root.x, e.root.y) > TUNING.archer.range) continue;
       }
-      const heavy = bolt && (e.bar || e.kind === 'brute') ? 1000 : 0;
+      const heavy = bolt && (e.bar || e.kind === 'brute' || e.kind === 'captain') ? 1000 : 0;
       const score = heavy + e.root.y;
       if (score > bestScore) [best, bestScore] = [e, score];
     }
