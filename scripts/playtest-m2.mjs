@@ -17,7 +17,7 @@ async function open(query, size = { width: 450, height: 800 }) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(BASE + query, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page.waitForFunction(() => window.holdfast);
+  await page.waitForFunction(() => window.holdfast, null, { timeout: 60000 });
   const box = await page.locator('canvas').boundingBox();
   const at = (gx, gy) => [box.x + (gx / 450) * box.width, box.y + (gy / 800) * box.height];
   return {
