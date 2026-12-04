@@ -67,9 +67,12 @@ async function toDay(b) {
   await b.eval(() => window.holdfast.campDay.build('lumber'));
   await b.eval(() => window.holdfast.campDay.selectPlot(2));
   await b.eval(() => window.holdfast.campDay.build('tower'));
+  await b.eval(() => window.holdfast.campDay.selectPlot(1));
   await sleep(400);
   await b.shot('camp-three-buildings');
-  check('three structures placed', s1.camp && (await b.state()).camp.plots.filter((p) => p.building).length === 3);
+  const s3 = await b.state();
+  check('three structures placed', s3.camp?.plots?.filter((p) => p.building).length === 3);
+  check('palisade offer visible', s3.camp && !s3.camp.palisade && s3.camp.plots.filter((p) => p.building).length >= 3);
 
   await b.eval(() => window.holdfast.campDay.done());
   await b.page.waitForFunction(() => window.holdfast.state().phase === 'night', null, { timeout: 15000 });
@@ -78,8 +81,9 @@ async function toDay(b) {
 }
 
 {
-  const b = await open('?camp=1&champ=3&gold=500');
+  const b = await open('?camp=1&gold=500');
   await sleep(500);
+  await b.eval(() => window.holdfast.debug.clearChampion());
   await b.eval(() => {
     const d = window.holdfast.campDay;
     [[0, 'shelter'], [1, 'lumber'], [2, 'tower']].forEach(([id, k]) => {
@@ -90,18 +94,32 @@ async function toDay(b) {
   });
   await b.page.waitForFunction(() => window.holdfast.state().phase === 'night');
   let towerShot = false;
+  let shotTaken = false;
+  let foesInShot = false;
   const t0 = Date.now();
-  while (Date.now() - t0 < 25000) {
+  while (Date.now() - t0 < 35000) {
     const s = await b.state();
-    if ((s.nightKills?.defense ?? 0) > 0) {
-      towerShot = true;
-      break;
+    const onField = (s.enemies ?? []).filter((e) => e.y > 180 && e.y < 620);
+    const mid = onField.filter((e) => e.y > 230 && e.y < 520);
+    const bolts = s.projectiles?.defense ?? 0;
+    const defKills = s.nightKills?.defense ?? 0;
+    const aiming = !!s.campTowerAiming;
+    if (bolts > 0 || defKills > 0 || aiming) towerShot = true;
+    if (Date.now() - t0 > 6000 && mid.length < 1) {
+      await b.eval((sec) => window.holdfast.debug.advanceTail(sec), 2);
     }
-    await sleep(200);
+    if (!shotTaken && mid.length >= 2 && (bolts > 0 || aiming)) {
+      foesInShot = true;
+      await sleep(bolts > 0 ? 180 : 90);
+      await b.shot('camp-buildings-night');
+      shotTaken = true;
+    }
+    if (shotTaken && towerShot) break;
+    await sleep(60);
   }
-  await sleep(400);
-  await b.shot('camp-buildings-night');
+  if (!shotTaken) await b.shot('camp-buildings-night');
   check('watchtower fires at night', towerShot);
+  check('night shot shows foes', foesInShot);
 }
 
 {

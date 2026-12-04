@@ -4,16 +4,16 @@ import { WIDTH, HEIGHT, FONT } from '../../core/screen';
 import type { CampData, CampPlot, CampBuilding } from './campState';
 import { buildingContainer } from './campBuildingArt';
 
-const MAP_BUILD_SCALE = 1.12;
-const NIGHT_BUILD_SCALE = 1.95;
+const MAP_BUILD_SCALE = TUNING.camp.mapBuildScale;
+const NIGHT_BUILD_SCALE = TUNING.camp.nightBuildScale;
 
 const PALISADE_PTS = [
-  { x: 28, y: 465 },
-  { x: WIDTH - 28, y: 465 },
-  { x: WIDTH - 8, y: 132 },
-  { x: WIDTH / 2 + 40, y: 88 },
-  { x: WIDTH / 2 - 40, y: 88 },
-  { x: 8, y: 132 },
+  { x: 18, y: 478 },
+  { x: WIDTH - 18, y: 478 },
+  { x: WIDTH - 6, y: 118 },
+  { x: WIDTH / 2 + 48, y: 78 },
+  { x: WIDTH / 2 - 48, y: 78 },
+  { x: 6, y: 118 },
 ];
 
 /** Rich camp-map backdrop: forest, clearing, path, keep & gate. */
@@ -21,17 +21,37 @@ export function paintCampMapBack(scene: Phaser.Scene): void {
   const g = scene.add.graphics().setDepth(0);
   g.fillGradientStyle(0x0a1014, 0x0a1014, 0x142018, 0x1a2830, 1);
   g.fillRect(0, 0, WIDTH, HEIGHT);
+  g.fillStyle(0x0a100c, 1);
+  g.fillRect(0, 92, 56, TUNING.gateY - 140);
+  g.fillRect(WIDTH - 56, 92, 56, TUNING.gateY - 140);
+  for (const sx of [4, WIDTH - 52]) {
+    g.fillStyle(0x0d1410, 1);
+    for (let i = 0; i < 6; i++) {
+      const x = sx + i * 22;
+      const h = 52 + (i % 3) * 16;
+      g.fillTriangle(x, 120, x + 10, 120 - h, x + 20, 120);
+    }
+  }
   g.fillStyle(0x0d1410, 1);
-  for (let x = -20; x < WIDTH + 30; x += 32) {
-    const h = 50 + (x % 41);
-    g.fillTriangle(x, 96, x + 16, 96 - h, x + 32, 96);
+  for (let x = -20; x < WIDTH + 30; x += 36) {
+    const h = 36 + (x % 29);
+    g.fillTriangle(x, 94, x + 14, 94 - h, x + 28, 94);
   }
   g.fillStyle(0x142018, 1);
-  g.fillRect(0, 88, WIDTH, 36);
+  g.fillRect(0, 86, WIDTH, 40);
   g.fillStyle(0x3d5238, 1);
-  g.fillEllipse(WIDTH / 2, 298, WIDTH - 28, 440);
-  g.fillStyle(0x4a5c42, 0.5);
-  g.fillEllipse(WIDTH / 2, 310, WIDTH - 70, 380);
+  g.fillEllipse(WIDTH / 2, 292, WIDTH - 48, 400);
+  g.fillStyle(0x445a3e, 0.55);
+  g.fillEllipse(WIDTH / 2, 300, WIDTH - 100, 340);
+  g.fillStyle(0x2a3824, 0.35);
+  g.fillEllipse(120, 250, 90, 50);
+  g.fillEllipse(330, 240, 80, 45);
+  for (let i = 0; i < 5; i++) {
+    g.fillStyle(0x4a3828, 1);
+    g.fillRect(70 + i * 78, 330 + (i % 2) * 40, 8, 14);
+    g.fillStyle(0x3a5034, 0.4);
+    g.fillCircle(74 + i * 78, 348 + (i % 2) * 40, 16);
+  }
   g.fillStyle(0x5a4838, 0.9);
   g.fillRect(WIDTH / 2 - 42, 118, 84, TUNING.gateY - 168);
   g.fillStyle(0x6a5848, 0.45);
@@ -41,13 +61,19 @@ export function paintCampMapBack(scene: Phaser.Scene): void {
   const keep = scene.add.graphics().setDepth(3);
   keep.fillStyle(0x383d48, 1);
   for (let x = 8; x < WIDTH; x += 36) keep.fillRect(x, TUNING.gateY - 112, 22, 14);
-  keep.fillStyle(0x4a5058, 1);
-  keep.fillRect(WIDTH / 2 - 68, TUNING.gateY - 78, 136, 62);
-  keep.fillTriangle(WIDTH / 2 - 68, TUNING.gateY - 78, WIDTH / 2, TUNING.gateY - 118, WIDTH / 2 + 68, TUNING.gateY - 78);
+  keep.fillStyle(0x525864, 1);
+  keep.fillRect(WIDTH / 2 - 78, TUNING.gateY - 82, 156, 66);
+  keep.fillTriangle(WIDTH / 2 - 78, TUNING.gateY - 82, WIDTH / 2, TUNING.gateY - 124, WIDTH / 2 + 78, TUNING.gateY - 82);
+  keep.fillStyle(0x3a4048, 1);
+  keep.fillRect(WIDTH / 2 - 84, TUNING.gateY - 86, 12, 70);
+  keep.fillRect(WIDTH / 2 + 72, TUNING.gateY - 86, 12, 70);
   keep.fillStyle(0x2a1810, 1);
-  keep.fillRect(WIDTH / 2 - 22, TUNING.gateY - 42, 44, 38);
-  keep.fillStyle(0x8a8f99, 0.35);
-  keep.fillRect(WIDTH / 2 - 18, TUNING.gateY - 38, 36, 30);
+  keep.fillRect(WIDTH / 2 - 26, TUNING.gateY - 44, 52, 42);
+  keep.fillStyle(0x6a5030, 1);
+  keep.fillRect(WIDTH / 2 - 30, TUNING.gateY - 48, 8, 46);
+  keep.fillRect(WIDTH / 2 + 22, TUNING.gateY - 48, 8, 46);
+  keep.fillStyle(0x1a1410, 1);
+  keep.fillRect(WIDTH / 2 - 14, TUNING.gateY - 38, 28, 32);
   scene.add
     .text(WIDTH / 2, TUNING.gateY - 92, 'KEEP & GATE — tap to repair', {
       fontFamily: FONT,
@@ -90,7 +116,7 @@ export function drawPalisade(scene: Phaser.Scene, parent: Phaser.GameObjects.Con
 
 export function drawEmptyPlot(scene: Phaser.Scene, p: CampPlot, selected: boolean): Phaser.GameObjects.Container {
   const c = scene.add.container(p.x, p.y).setDepth(6);
-  const pad = scene.add.ellipse(0, 8, 88, 64, 0x354830, selected ? 0.75 : 0.45).setStrokeStyle(3, selected ? 0xffe066 : 0x8a9a7a, selected ? 1 : 0.85);
+  const pad = scene.add.ellipse(0, 8, 72, 56, 0x354830, selected ? 0.75 : 0.45).setStrokeStyle(3, selected ? 0xffe066 : 0x8a9a7a, selected ? 1 : 0.85);
   const post = scene.add.rectangle(0, -8, 6, 28, 0x6a5030);
   const plus = scene.add.text(0, 10, '+', { fontFamily: FONT, fontSize: '28px', color: '#ffe066', fontStyle: 'bold' }).setOrigin(0.5);
   c.add([pad, post, plus]);
@@ -108,7 +134,7 @@ export function drawCampBuilding(scene: Phaser.Scene, kind: CampBuilding, level:
 export function plotHighlight(scene: Phaser.Scene, x: number, y: number): Phaser.GameObjects.Graphics {
   const h = scene.add.graphics().setDepth(5);
   h.lineStyle(3, 0xffe066, 0.95);
-  h.strokeEllipse(x, y + 6, 96, 72);
+  h.strokeEllipse(x, y + 6, 84, 62);
   return h;
 }
 

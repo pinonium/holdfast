@@ -28,6 +28,8 @@ export function exposeForTests(s: WallScene): void {
       canHire: s.run.canHireChamp,
       levelUp: s.levelUp ? s.levelUp.offers : null,
       fps: Math.round(s.game.loop.actualFps),
+      projectiles: s.projectileCounts(),
+      campTowerAiming: s.campTowerAiming(),
       enemies: s.enemies.list.map((e) => ({
         x: e.root.x,
         y: e.root.y,
@@ -62,6 +64,13 @@ export function exposeForTests(s: WallScene): void {
     levelPick: (i: number) => s.levelUp?.pick(i) ?? false,
     rally: () => s.champion?.rally() ?? false,
     debug: {
+      clearChampion: () => {
+        s.run.champ = null;
+        if (s.champion) {
+          s.champion.setVisible(false);
+          s.champion = null;
+        }
+      },
       hurtChampion: (n: number) => s.champion?.hurt(n) ?? false,
       skipNight: () => {
         s.spawner.skipRest();

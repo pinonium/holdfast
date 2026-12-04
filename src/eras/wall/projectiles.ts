@@ -48,6 +48,13 @@ export class Projectiles {
     private onDone: (r: ShotReport) => void,
   ) {}
 
+  /** Active projectiles (for playtest screenshots). */
+  activeCounts(): { total: number; defense: number } {
+    let defense = 0;
+    for (const a of this.list) if (a.owner === 'defense') defense++;
+    return { total: this.list.length, defense };
+  }
+
   fire(s: Shot): void {
     const shape = this.scene.add.rectangle(s.x, s.y, s.len, s.width, s.color).setRotation(s.angle).setDepth(6);
     this.list.push({ ...s, shape, vx: Math.cos(s.angle) * s.speed, vy: Math.sin(s.angle) * s.speed, hits: new Set(), kills: 0, landed: false });

@@ -31,13 +31,13 @@ export function seedMatureHamlet(camp: CampData): void {
   camp.dawns = 4;
   camp.palisade = true;
   camp.plots = [
-    { id: 0, x: 115, y: 210, building: 'shelter', level: 2 },
-    { id: 1, x: 225, y: 185, building: 'tower', level: 2 },
-    { id: 2, x: 335, y: 210, building: 'lumber', level: 2 },
-    { id: 3, x: 80, y: 310, building: 'shelter', level: 1 },
-    { id: 4, x: 370, y: 310, building: 'lumber', level: 1 },
-    { id: 5, x: 155, y: 400, building: 'tower', level: 1 },
-    { id: 6, x: 295, y: 400, building: 'shelter', level: 1 },
+    { id: 0, x: 98, y: 198, building: 'shelter', level: 2 },
+    { id: 1, x: 225, y: 172, building: 'tower', level: 2 },
+    { id: 2, x: 352, y: 198, building: 'lumber', level: 2 },
+    { id: 3, x: 58, y: 318, building: 'shelter', level: 1 },
+    { id: 4, x: 392, y: 318, building: 'lumber', level: 1 },
+    { id: 5, x: 138, y: 392, building: 'tower', level: 1 },
+    { id: 6, x: 312, y: 392, building: 'shelter', level: 1 },
   ];
 }
 

@@ -39,6 +39,11 @@ export class CampTurrets {
     }));
   }
 
+  /** True while a tower is drawing an aim line (playtest screenshots). */
+  aiming(): boolean {
+    return this.towers.some((t) => t.target && t.aimLeft > 0);
+  }
+
   update(dt: number): void {
     this.lines.clear();
     const cfg = TUNING.camp.tower;
@@ -70,9 +75,9 @@ export class CampTurrets {
         damage: cfg.damage[lv] ?? 2,
         strong: true,
         owner: 'defense',
-        color: 0xff9a6b,
-        len: 22,
-        width: 5,
+        color: 0xffb878,
+        len: 30,
+        width: 7,
       });
       t.cooldown = cfg.interval[lv] ?? 1.4;
       t.target = null;

@@ -132,6 +132,15 @@ export class WallScene extends Phaser.Scene {
     if (this.spawner.done && this.enemies.list.length === 0) this.nightHeld();
   }
 
+  /** Exposed for camp playtest screenshots. */
+  projectileCounts(): { total: number; defense: number } {
+    return this.shots.activeCounts();
+  }
+
+  campTowerAiming(): boolean {
+    return this.campTurrets.aiming();
+  }
+
   private down(x: number, y: number): void {
     if (this.phase !== 'night') return;
     if (y > TUNING.gateY) return;

@@ -60,10 +60,15 @@ export class CampBuildTray {
       return;
     }
 
+    const built = camp.plots.filter((p) => p.building).length;
+    const showPalisade = !camp.palisade && built >= TUNING.camp.palisadeMinBuilds;
+    const panelH = showPalisade ? UI.trayPanelH + 52 : UI.trayPanelH;
+    const panelCenter = showPalisade ? (UI.trayRowY + UI.palisadeRowY) / 2 + 8 : UI.trayRowY + 6;
+
     this.hint.setVisible(true);
     this.hint.setPosition(WIDTH / 2, UI.trayHintY);
     this.trayBg = this.scene.add
-      .rectangle(WIDTH / 2, UI.trayRowY, WIDTH - 12, 96, 0x12161c, 0.92)
+      .rectangle(WIDTH / 2, panelCenter, WIDTH - 12, panelH, 0x12161c, 0.92)
       .setStrokeStyle(2, 0x4a5a48);
     this.root.add(this.trayBg);
     this.slotObjs.push(this.trayBg);
@@ -82,22 +87,21 @@ export class CampBuildTray {
         this.slot(CARD_X[i], k, cost, can, () => this.onPick(k));
       });
     }
-    const built = camp.plots.filter((p) => p.building).length;
-    if (!camp.palisade && built >= TUNING.camp.palisadeMinBuilds) {
+    if (showPalisade) {
       const c = TUNING.camp;
       const can = this.getGold() >= c.palisadeGold && this.getTimber() >= c.palisadeTimber;
-      this.palisadeChip(can);
+      this.palisadeRow(can);
     }
   }
 
-  private palisadeChip(can: boolean): void {
-    const y = UI.trayRowY + 52;
-    const hit = this.scene.add.rectangle(WIDTH / 2, y, 220, 28, 0x3a4a38, 1).setStrokeStyle(2, can ? COLORS.full : 0x555);
+  private palisadeRow(can: boolean): void {
+    const y = UI.palisadeRowY;
+    const hit = this.scene.add.rectangle(WIDTH / 2, y, WIDTH - 36, 32, 0x3a4a38, 1).setStrokeStyle(2, can ? COLORS.full : 0x555);
     this.track(hit);
     const c = TUNING.camp;
     this.track(
       this.scene.add
-        .text(WIDTH / 2, y, `Raise palisade — ${c.palisadeGold}g · ${c.palisadeTimber}w`, {
+        .text(WIDTH / 2, y, `Raise palisade ring — ${c.palisadeGold}g · ${c.palisadeTimber}w`, {
           fontFamily: FONT,
           fontSize: '11px',
           color: can ? '#cfe0c8' : '#888',
@@ -123,16 +127,16 @@ export class CampBuildTray {
   ): void {
     const s = this.scene;
     const y = UI.trayRowY;
-    const hit = s.add.rectangle(x, y, CARD_W, 86, 0x2a3238, 1).setStrokeStyle(2, can ? COLORS.full : 0x444a55);
+    const hit = s.add.rectangle(x, y, CARD_W, 80, 0x2a3238, 1).setStrokeStyle(2, can ? COLORS.full : 0x444a55);
     this.track(hit);
-    const icon = buildingContainer(s, kind, 1, 0.48);
-    icon.setPosition(x - 30, y - 4);
+    const icon = buildingContainer(s, kind, 1, 0.44);
+    icon.setPosition(x - 28, y - 2);
     this.track(icon);
     const short = kind === 'tower' ? 'Tower' : kind === 'lumber' ? 'Lumber' : 'Shelter';
-    this.track(s.add.text(x + 4, y - 20, short, { fontFamily: FONT, fontSize: '12px', color: '#fff', fontStyle: 'bold' }).setOrigin(0, 0.5));
+    this.track(s.add.text(x + 4, y - 18, short, { fontFamily: FONT, fontSize: '12px', color: '#fff', fontStyle: 'bold' }).setOrigin(0, 0.5));
     this.track(s.add.text(x + 4, y + 4, sub ?? BUILD_LABELS[kind].tag, { fontFamily: FONT, fontSize: '9px', color: '#aeb6c4' }).setOrigin(0, 0.5));
     const label = `${cost.gold}g` + (cost.timber ? `/${cost.timber}w` : '');
-    this.track(s.add.text(x, y + 28, label, { fontFamily: FONT, fontSize: '10px', color: can ? '#ffe066' : '#777', fontStyle: 'bold' }).setOrigin(0.5));
+    this.track(s.add.text(x, y + 24, label, { fontFamily: FONT, fontSize: '10px', color: can ? '#ffe066' : '#777', fontStyle: 'bold' }).setOrigin(0.5));
     if (can && this.canTap()) hit.setInteractive().on('pointerup', () => fn());
   }
 }

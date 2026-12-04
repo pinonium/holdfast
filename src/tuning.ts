@@ -100,21 +100,23 @@ export const TUNING = {
   // --- Era II camp builder (dawns after Night 10) ---
   camp: {
     /** Camp dawn layout (800px tall canvas). */
-    ui: { nightBtnY: 772, nightBtnH: 48, trayRowY: 608, trayHintY: 548 },
+    mapBuildScale: 0.88,
+    nightBuildScale: 1.12,
+    ui: { nightBtnY: 772, nightBtnH: 48, trayRowY: 556, trayHintY: 508, palisadeRowY: 648, trayPanelH: 118 },
     plots: {
       // cleared ground north of the gate — tap to build
       base: [
-        { x: 115, y: 210 },
-        { x: 225, y: 185 },
-        { x: 335, y: 210 },
+        { x: 98, y: 198 },
+        { x: 225, y: 172 },
+        { x: 352, y: 198 },
       ] as const,
       phase1: [
-        { x: 80, y: 310 },
-        { x: 370, y: 310 },
+        { x: 58, y: 318 },
+        { x: 392, y: 318 },
       ] as const,
       phase2: [
-        { x: 155, y: 400 },
-        { x: 295, y: 400 },
+        { x: 138, y: 392 },
+        { x: 312, y: 392 },
       ] as const,
     },
     phase1Builds: 1, // unlock side plots after the first structure
