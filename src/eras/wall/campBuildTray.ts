@@ -11,13 +11,16 @@ import {
   type CampData,
 } from './campState';
 
-const TRAY_Y = 658;
+const UI = TUNING.camp.ui;
 const KINDS: CampBuilding[] = ['shelter', 'lumber', 'tower'];
+const CARD_W = 108;
+const CARD_X = [76, 225, 374];
 
 export class CampBuildTray {
   private root: Phaser.GameObjects.Container;
   private hint: Phaser.GameObjects.Text;
   private slotObjs: Phaser.GameObjects.GameObject[] = [];
+  private trayBg: Phaser.GameObjects.Rectangle | null = null;
 
   constructor(
     private scene: Phaser.Scene,
@@ -27,18 +30,17 @@ export class CampBuildTray {
     private onPalisade: () => void,
     private canTap: () => boolean,
   ) {
-    this.root = scene.add.container(0, 0).setDepth(25);
+    this.root = scene.add.container(0, 0).setDepth(24);
     this.hint = scene.add
-      .text(WIDTH / 2, TRAY_Y - 28, 'Tap a marked plot, then tap a building', {
+      .text(WIDTH / 2, UI.nightBtnY - 36, 'Tap a + marker in the clearing', {
         fontFamily: FONT,
         fontSize: '12px',
         color: '#c8d4c0',
         align: 'center',
+        wordWrap: { width: WIDTH - 40 },
       })
       .setOrigin(0.5);
     this.root.add(this.hint);
-    const trayBg = scene.add.rectangle(WIDTH / 2, TRAY_Y + 36, WIDTH - 16, 118, 0x12161c, 0.94).setStrokeStyle(2, 0x4a5a48);
-    this.root.add(trayBg);
   }
 
   destroy(): void {
@@ -48,39 +50,61 @@ export class CampBuildTray {
   refresh(camp: CampData, plot: CampPlot | null): void {
     this.slotObjs.forEach((o) => o.destroy());
     this.slotObjs = [];
+    this.trayBg?.destroy();
+    this.trayBg = null;
+
     if (!plot) {
-      this.hint.setText('Tap a + marker in the clearing to choose a site');
+      this.hint.setVisible(true);
+      this.hint.setPosition(WIDTH / 2, UI.nightBtnY - 36);
+      this.hint.setText('Tap a + marker · HOLD THE NIGHT when ready');
       return;
     }
+
+    this.hint.setVisible(true);
+    this.hint.setPosition(WIDTH / 2, UI.trayHintY);
+    this.trayBg = this.scene.add
+      .rectangle(WIDTH / 2, UI.trayRowY, WIDTH - 12, 96, 0x12161c, 0.92)
+      .setStrokeStyle(2, 0x4a5a48);
+    this.root.add(this.trayBg);
+    this.slotObjs.push(this.trayBg);
+
     if (plot.building) {
       const k = plot.building;
       const cost = plotCost(k, plot.level);
       const can = plot.level < 2 && canAfford(this.getGold(), this.getTimber(), cost);
-      this.hint.setText(can ? `Upgrade ${BUILD_LABELS[k].name} on this plot` : `${BUILD_LABELS[k].name} — maxed or need resources`);
-      if (plot.level < 2) this.slot(WIDTH / 2, k, cost, can, () => this.onPick(k), `Lv${plot.level}→${plot.level + 1}`);
-      return;
+      this.hint.setText(can ? `Upgrade ${BUILD_LABELS[k].name}` : `${BUILD_LABELS[k].name} — maxed or need resources`);
+      if (plot.level < 2) this.slot(CARD_X[1], k, cost, can, () => this.onPick(k), `Lv${plot.level}→${plot.level + 1}`);
+    } else {
+      this.hint.setText('Choose a building for this plot');
+      KINDS.forEach((k, i) => {
+        const cost = plotCost(k, 0);
+        const can = canAfford(this.getGold(), this.getTimber(), cost);
+        this.slot(CARD_X[i], k, cost, can, () => this.onPick(k));
+      });
     }
-    this.hint.setText('Tap a building to raise it here');
-    KINDS.forEach((k, i) => {
-      const cost = plotCost(k, 0);
-      const can = canAfford(this.getGold(), this.getTimber(), cost);
-      this.slot(72 + i * 153, k, cost, can, () => this.onPick(k));
-    });
     const built = camp.plots.filter((p) => p.building).length;
     if (!camp.palisade && built >= TUNING.camp.palisadeMinBuilds) {
       const c = TUNING.camp;
       const can = this.getGold() >= c.palisadeGold && this.getTimber() >= c.palisadeTimber;
-      this.palisadeSlot(WIDTH / 2, { gold: c.palisadeGold, timber: c.palisadeTimber }, can);
+      this.palisadeChip(can);
     }
   }
 
-  private palisadeSlot(x: number, cost: { gold: number; timber: number }, can: boolean): void {
-    const y = TRAY_Y + 28;
-    const hit = this.scene.add.rectangle(x, y, 200, 88, 0x2a3238, 1).setStrokeStyle(2, can ? COLORS.full : 0x444a55);
+  private palisadeChip(can: boolean): void {
+    const y = UI.trayRowY + 52;
+    const hit = this.scene.add.rectangle(WIDTH / 2, y, 220, 28, 0x3a4a38, 1).setStrokeStyle(2, can ? COLORS.full : 0x555);
     this.track(hit);
-    this.track(this.scene.add.text(x, y - 18, 'Palisade', { fontFamily: FONT, fontSize: '13px', color: '#cfe0c8', fontStyle: 'bold' }).setOrigin(0.5));
-    const label = `${cost.gold}g · ${cost.timber}w`;
-    this.track(this.scene.add.text(x, y + 10, label, { fontFamily: FONT, fontSize: '11px', color: can ? '#ffe066' : '#777', fontStyle: 'bold' }).setOrigin(0.5));
+    const c = TUNING.camp;
+    this.track(
+      this.scene.add
+        .text(WIDTH / 2, y, `Raise palisade — ${c.palisadeGold}g · ${c.palisadeTimber}w`, {
+          fontFamily: FONT,
+          fontSize: '11px',
+          color: can ? '#cfe0c8' : '#888',
+          fontStyle: 'bold',
+        })
+        .setOrigin(0.5),
+    );
     if (can && this.canTap()) hit.setInteractive().on('pointerup', () => this.onPalisade());
   }
 
@@ -98,17 +122,17 @@ export class CampBuildTray {
     sub?: string,
   ): void {
     const s = this.scene;
-    const y = TRAY_Y + 28;
-    const hit = s.add.rectangle(x, y, 132, 88, 0x2a3238, 1).setStrokeStyle(2, can ? COLORS.full : 0x444a55);
+    const y = UI.trayRowY;
+    const hit = s.add.rectangle(x, y, CARD_W, 86, 0x2a3238, 1).setStrokeStyle(2, can ? COLORS.full : 0x444a55);
     this.track(hit);
-    const icon = buildingContainer(s, kind, 1, 0.55);
-    icon.setPosition(x - 36, y - 6);
+    const icon = buildingContainer(s, kind, 1, 0.48);
+    icon.setPosition(x - 30, y - 4);
     this.track(icon);
-    const name = BUILD_LABELS[kind].name.split(' ')[0];
-    this.track(s.add.text(x + 8, y - 22, name, { fontFamily: FONT, fontSize: '13px', color: '#fff', fontStyle: 'bold' }).setOrigin(0, 0.5));
-    this.track(s.add.text(x + 8, y + 2, sub ?? BUILD_LABELS[kind].tag, { fontFamily: FONT, fontSize: '10px', color: '#aeb6c4' }).setOrigin(0, 0.5));
-    const label = `${cost.gold}g` + (cost.timber ? ` · ${cost.timber}w` : '');
-    this.track(s.add.text(x, y + 26, label, { fontFamily: FONT, fontSize: '11px', color: can ? '#ffe066' : '#777', fontStyle: 'bold' }).setOrigin(0.5));
+    const short = kind === 'tower' ? 'Tower' : kind === 'lumber' ? 'Lumber' : 'Shelter';
+    this.track(s.add.text(x + 4, y - 20, short, { fontFamily: FONT, fontSize: '12px', color: '#fff', fontStyle: 'bold' }).setOrigin(0, 0.5));
+    this.track(s.add.text(x + 4, y + 4, sub ?? BUILD_LABELS[kind].tag, { fontFamily: FONT, fontSize: '9px', color: '#aeb6c4' }).setOrigin(0, 0.5));
+    const label = `${cost.gold}g` + (cost.timber ? `/${cost.timber}w` : '');
+    this.track(s.add.text(x, y + 28, label, { fontFamily: FONT, fontSize: '10px', color: can ? '#ffe066' : '#777', fontStyle: 'bold' }).setOrigin(0.5));
     if (can && this.canTap()) hit.setInteractive().on('pointerup', () => fn());
   }
 }

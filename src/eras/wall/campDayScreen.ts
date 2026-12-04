@@ -15,9 +15,12 @@ import {
 import { paintCampMapBack, drawCampBuilding, drawEmptyPlot, drawPalisade, plotHighlight } from './campLooks';
 import { CampBuildTray } from './campBuildTray';
 
+const NIGHT_BTN_Y = TUNING.camp.ui.nightBtnY;
+
 export class CampDayScreen {
-  doneY = 748;
+  doneY = NIGHT_BTN_Y;
   private ui: Phaser.GameObjects.Container;
+  private nightUi: Phaser.GameObjects.Container;
   private mapLayer: Phaser.GameObjects.Container;
   private tray: CampBuildTray;
   private armed = false;
@@ -52,6 +55,7 @@ export class CampDayScreen {
     this.mapLayer = scene.add.container(0, 0).setDepth(8);
     this.drawWorld();
     this.ui = scene.add.container(0, 0).setDepth(20);
+    this.nightUi = scene.add.container(0, 0).setDepth(36);
     this.tray = new CampBuildTray(
       scene,
       () => this.run.gold,
@@ -62,10 +66,12 @@ export class CampDayScreen {
     );
     scene.time.delayedCall(TUNING.tapDelayMs, () => (this.armed = true));
     this.refreshHud();
+    this.refreshNightBtn();
     this.tray.refresh(camp, null);
   }
 
   destroy(): void {
+    this.nightUi.destroy();
     this.ui.destroy();
     this.mapLayer.destroy();
     this.tray.destroy();
@@ -131,6 +137,7 @@ export class CampDayScreen {
     this.run.timber -= cost.timber;
     this.selectPlotAt(plot);
     this.refreshHud();
+    this.refreshNightBtn();
     return true;
   }
 
@@ -143,6 +150,7 @@ export class CampDayScreen {
     this.drawWorld();
     this.tray.refresh(camp, this.currentPlot());
     this.refreshHud();
+    this.refreshNightBtn();
     return true;
   }
 
@@ -154,6 +162,7 @@ export class CampDayScreen {
     this.run.gold -= affordable * per;
     this.run.hp = Math.min(TUNING.gateHp, this.run.hp + affordable);
     this.refreshHud();
+    this.refreshNightBtn();
     return true;
   }
 
@@ -169,15 +178,21 @@ export class CampDayScreen {
     const add = <T extends Phaser.GameObjects.GameObject>(o: T) => (this.ui.add(o), o);
     const sm = this.summary;
     add(s.add.rectangle(WIDTH / 2, 0, WIDTH, 118, 0x0d0e11, 0.94).setOrigin(0.5, 0));
-    add(s.add.text(WIDTH / 2, 14, `DAWN — after Night ${sm.heldNight}`, { fontFamily: FONT, fontSize: '22px', color: '#fff', fontStyle: 'bold' }).setOrigin(0.5, 0));
+    const afterNight = sm.heldNight;
+    add(s.add.text(WIDTH / 2, 14, `DAWN — after Night ${afterNight}`, { fontFamily: FONT, fontSize: '22px', color: '#fff', fontStyle: 'bold' }).setOrigin(0.5, 0));
+    add(
+      s.add
+        .text(WIDTH / 2, 34, `Next: hold Night ${this.run.night}`, { fontFamily: FONT, fontSize: '11px', color: '#8aa0b0' })
+        .setOrigin(0.5, 0),
+    );
     const fiction =
       sm.heldNight === TUNING.eraClearNight
         ? 'The Captain fell. Raise the hamlet in the clearing before night returns.'
         : 'Tap + plots · build from the tray below · timber feeds towers and palisade.';
-    add(s.add.text(WIDTH / 2, 42, fiction, { fontFamily: FONT, fontSize: '11px', color: '#9ab89a', wordWrap: { width: WIDTH - 32 }, align: 'center' }).setOrigin(0.5, 0));
+    add(s.add.text(WIDTH / 2, 50, fiction, { fontFamily: FONT, fontSize: '11px', color: '#9ab89a', wordWrap: { width: WIDTH - 32 }, align: 'center' }).setOrigin(0.5, 0));
     add(
       s.add
-        .text(WIDTH / 2, 66, `${this.run.gold} gold  ·  ${this.run.timber} timber  ·  gate ${Math.round(this.run.hp)} HP`, {
+        .text(WIDTH / 2, 74, `${this.run.gold} gold  ·  ${this.run.timber} timber  ·  gate ${Math.round(this.run.hp)} HP`, {
           fontFamily: FONT,
           fontSize: '15px',
           color: '#ffe066',
@@ -185,9 +200,23 @@ export class CampDayScreen {
         })
         .setOrigin(0.5, 0),
     );
-    if (this.incomeMsg) add(s.add.text(WIDTH / 2, 88, this.incomeMsg, { fontFamily: FONT, fontSize: '11px', color: '#9fd0a0' }).setOrigin(0.5, 0));
-    const doneBtn = add(s.add.rectangle(WIDTH / 2, this.doneY, 300, 48, COLORS.hpGood).setInteractive());
-    add(s.add.text(WIDTH / 2, this.doneY, `HOLD THE NIGHT — ${this.run.night}`, { fontFamily: FONT, fontSize: '16px', color: '#0d0e11', fontStyle: 'bold' }).setOrigin(0.5));
+    if (this.incomeMsg) add(s.add.text(WIDTH / 2, 98, this.incomeMsg, { fontFamily: FONT, fontSize: '11px', color: '#9fd0a0' }).setOrigin(0.5, 0));
+  }
+
+  private refreshNightBtn(): void {
+    const s = this.scene;
+    this.nightUi.removeAll(true);
+    const h = TUNING.camp.ui.nightBtnH;
+    const doneBtn = s.add.rectangle(WIDTH / 2, NIGHT_BTN_Y, 320, h, COLORS.hpGood).setInteractive();
+    const label = s.add
+      .text(WIDTH / 2, NIGHT_BTN_Y, `HOLD THE NIGHT — ${this.run.night}`, {
+        fontFamily: FONT,
+        fontSize: '16px',
+        color: '#0d0e11',
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5);
     doneBtn.on('pointerup', this.tap(() => this.done()));
+    this.nightUi.add([doneBtn, label]);
   }
 }

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { TUNING } from '../../tuning';
-import { WIDTH, urlNumber } from '../../core/screen';
+import { WIDTH, urlFlag, urlNumber } from '../../core/screen';
 import type { Owner } from './run';
 import { onPress } from '../../core/input';
 import { shake, floatText } from '../../core/juice';
@@ -107,7 +107,7 @@ export class WallScene extends Phaser.Scene {
     this.watchTab();
     exposeForTests(this);
 
-    if (applyCampDebug(this.run) && !data.run) {
+    if ((urlNumber('camp') || urlFlag('campgrown')) && applyCampDebug(this.run) && !data.run) {
       this.phase = 'day';
       this.setCampDawnMode(true);
       this.pendingDaySummary = campDebugDaySummary(this.run);

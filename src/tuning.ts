@@ -99,6 +99,8 @@ export const TUNING = {
 
   // --- Era II camp builder (dawns after Night 10) ---
   camp: {
+    /** Camp dawn layout (800px tall canvas). */
+    ui: { nightBtnY: 772, nightBtnH: 48, trayRowY: 608, trayHintY: 548 },
     plots: {
       // cleared ground north of the gate — tap to build
       base: [

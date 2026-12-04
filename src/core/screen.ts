@@ -30,3 +30,8 @@ export function urlNumber(name: string): number | undefined {
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }
+
+/** Truthy when `?flag=1` is present. */
+export function urlFlag(name: string): boolean {
+  return new URLSearchParams(window.location.search).get(name) === '1';
+}
