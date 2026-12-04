@@ -3,13 +3,11 @@ import { TUNING, type DefenseKind } from '../../tuning';
 import { WIDTH, HEIGHT, COLORS, FONT } from '../../core/screen';
 import { PERKS, rollOffers, type PerkId } from './perks';
 import { DEF_INFO, DEF_COLOR } from './defenseLooks';
-import { campPushReadyText } from './narrative';
 import type { Run } from './run';
 import { rollNames } from './championStats';
 import { drawChampRow } from './dayChampion';
 import { GateVisual } from './gateVisual';
-import { campAssaultScene, champArrivalScene } from './eraFlow';
-import { paintFriendlyOutpost } from './scenery';
+import { champArrivalScene } from './eraFlow';
 
 const KINDS: DefenseKind[] = ['archer', 'bolt'];
 const MAX_LEVEL = 2;
@@ -86,16 +84,7 @@ export class DayScreen {
   }
 
   pushCamp(): boolean {
-    if (!this.run.doCampPush()) return false;
-    this.onChange();
-    this.armed = false;
-    this.ui.setVisible(false);
-    this.marker.setVisible(false);
-    campAssaultScene(this.scene, this.run.champ?.name ?? 'Your Champion', () => {
-      this.armed = true;
-      this.draw();
-    });
-    return true;
+    return false;
   }
 
   build(slot: number, kind?: DefenseKind): boolean {
@@ -219,26 +208,6 @@ export class DayScreen {
 
     drawChampRow(s, this.ui, this.run, this.names, y + 8, text, this.button.bind(this), (i) => this.tap(() => this.hire(i))(), () => this.tap(() => this.tend())());
     y += 148;
-
-    const champName = this.run.champ?.name;
-    if (this.run.outpostSecured) {
-      text(WIDTH / 2, y, 'ERA II — OUTPOST HELD', 12, '#9fd0a0', true);
-      y += 16;
-      const panel = s.add.container(WIDTH / 2, y + 36);
-      paintFriendlyOutpost(s, panel);
-      panel.setScale(0.85);
-      this.ui.add(panel);
-      text(WIDTH / 2, y + 78, `Timber ${this.run.timber} · shelter raised beyond the wall`, 12, '#9ab89a');
-      y += 92;
-    } else if (this.run.canPushCamp()) {
-      text(WIDTH / 2, y, 'ERA II — THE CLEARING', 12, '#c9a86a', true);
-      y += 14;
-      this.button(60, y, 330, 84, 'Assault the Camp', campPushReadyText(champName), TUNING.campPushGold, 0x4a6a50, () => this.pushCamp());
-      y += 92;
-    } else if (this.run.eraCleared) {
-      text(WIDTH / 2, y + 8, 'Save gold to assault the raid camp.', 12, '#9ab89a');
-      y += 28;
-    }
 
     this.doneY = y + 36;
     const doneBtn = add(s.add.rectangle(WIDTH / 2, this.doneY, 300, 54, COLORS.hpGood).setInteractive());

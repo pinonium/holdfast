@@ -9,7 +9,8 @@
     "preview": "vite preview --host",
     "playtest": "node scripts/playtest.mjs",
     "playtest:m1": "node scripts/playtest-m1.mjs",
-    "playtest:m2": "node scripts/playtest-m2.mjs"
+    "playtest:m2": "node scripts/playtest-m2.mjs",
+    "playtest:camp": "node scripts/playtest-camp.mjs"
   },
   "dependencies": {
     "phaser": "^3.90.0"

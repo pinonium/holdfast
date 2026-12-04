@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { TUNING } from '../../tuning';
 import { WIDTH, HEIGHT, COLORS } from '../../core/screen';
+import type { CampData } from './campState';
+import { paintCampNight } from './campLooks';
 
-/** Sky, treeline, wall — enemy camp (Era cleared) or your outpost (after assault). */
-export function paintNightBack(scene: Phaser.Scene, eraCleared = false, outpostSecured = false): void {
+/** Sky, treeline, wall — Era II shows your hamlet beyond the gate. */
+export function paintNightBack(scene: Phaser.Scene, eraCleared = false, outpostSecured = false, camp: CampData | null = null): void {
   const g = scene.add.graphics().setDepth(0);
   g.fillGradientStyle(0x0a0c14, 0x0a0c14, 0x1a1f2a, 0x1a1f2a, 1);
   g.fillRect(0, 0, WIDTH, TUNING.gateY);
@@ -17,7 +19,8 @@ export function paintNightBack(scene: Phaser.Scene, eraCleared = false, outpostS
   }
   trees.fillStyle(0x142018, 1);
   trees.fillRect(0, TUNING.treelineY, WIDTH, 18);
-  if (outpostSecured) paintFriendlyOutpost(scene);
+  if (eraCleared && camp) paintCampNight(scene, camp);
+  else if (outpostSecured) paintFriendlyOutpost(scene);
   else if (eraCleared) paintEnemyCamp(scene);
   const torch = scene.add.circle(WIDTH / 2 - 50, TUNING.gateY + 10, 48, 0xffa040, 0.12).setDepth(3);
   scene.add.circle(WIDTH / 2 + 50, TUNING.gateY + 10, 48, 0xffa040, 0.12).setDepth(3);

@@ -16,7 +16,7 @@ async function open(query, size = { width: 450, height: 800 }) {
   const page = await (await browser.newContext({ viewport: size, hasTouch: true, deviceScaleFactor: 1 })).newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(BASE + query);
+  await page.goto(BASE + query, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(() => window.holdfast);
   const box = await page.locator('canvas').boundingBox();
   const at = (gx, gy) => [box.x + (gx / 450) * box.width, box.y + (gy / 800) * box.height];
@@ -62,38 +62,20 @@ async function tapStory(b, times = 4) {
   check('no page errors (captain)', b.errors.length === 0, b.errors.join(' | '));
 }
 
-// Dawn after Night 10: graduation + first day (camp revealed, before assault)
+// Dawn after Night 10: camp builder map (no story slideshow)
 {
   const b = await open('?night=10&champ=3&gold=200&hp=400');
   await startNight(b);
   await b.page.evaluate(() => window.holdfast.debug.skipNight());
-  await sleep(400);
-  for (let i = 0; i < 8 && (await b.state()).phase !== 'day'; i++) {
+  for (let i = 0; i < 6 && (await b.state()).phase !== 'day'; i++) {
     await b.tap(225, 400);
-    await sleep(550);
+    await sleep(450);
   }
   const s = await b.state();
   check('era cleared after night 10', s.eraCleared);
-  await b.shot('story-camp-reveal-era2');
-  await tapStory(b, 2);
-  await sleep(400);
+  check('camp map with build plots', (s.camp?.plots?.length ?? 0) >= 3, String(s.camp?.plots?.length));
+  check('no assault button flow', !s.campPushReady);
   await b.shot('camp-reveal-day');
-  check('camp push offered on first Era II day', s.campPushReady);
-}
-
-// Outpost assault visual
-{
-  const b = await open('?night=11&era=1&champ=3&gold=200');
-  await startNight(b);
-  await toDay(b);
-  const pushed = await b.page.evaluate(() => window.holdfast.day.pushCamp());
-  check('camp assault succeeds', pushed);
-  await sleep(500);
-  await b.shot('story-outpost-secured');
-  await b.tap(225, 400);
-  await sleep(500);
-  await b.shot('outward-push');
-  check('outpost secured', (await b.state()).outpostSecured);
 }
 
 // Champion idle

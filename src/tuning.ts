@@ -97,10 +97,33 @@ export const TUNING = {
     speed: 1400,
   },
 
-  // --- Era II first push (replaces Forest Sortie after Night 10) ---
-  campPushGold: 40,
-  campPushTimber: 18,
-  campShelterGold: 6, // passive fiction: first housing at the outpost
+  // --- Era II camp builder (dawns after Night 10) ---
+  camp: {
+    gateRepairGold: 4, // per HP restored when tapping the gate on the camp map
+    plots: {
+      // cleared ground north of the gate — tap to build
+      base: [
+        { x: 115, y: 210 },
+        { x: 225, y: 185 },
+        { x: 335, y: 210 },
+      ] as const,
+      phase1: [
+        { x: 80, y: 310 },
+        { x: 370, y: 310 },
+      ] as const,
+      phase2: [
+        { x: 155, y: 400 },
+        { x: 295, y: 400 },
+      ] as const,
+    },
+    phase1Builds: 2, // unlock 2 more plots after this many structures placed
+    phase2Builds: 4, // unlock last plots + palisade
+    shelter: { gold: [28, 0], timber: [10, 14], goldPerDawn: [6, 12] },
+    lumber: { gold: [18, 0], timber: [0, 0], timberPerDawn: [8, 14] },
+    tower: { gold: [45, 35], timber: [12, 10], interval: [1.4, 1.05], damage: [2, 3], range: 380, aimSec: 0.18, boltSpeed: 920 },
+    palisadeTimber: 20,
+    palisadeGold: 15,
+  },
 
   // --- Champion (hired on the Day screen; fights on the field in front of the wall) ---
   champion: {

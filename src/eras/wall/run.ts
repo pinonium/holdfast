@@ -2,6 +2,7 @@ import { TUNING, type DefenseKind } from '../../tuning';
 import { load, save } from '../../core/store';
 import { heroStats, type HeroStats, type Perks, type PerkId } from './perks';
 import { addXp, newChamp, tendCost, type ChampData } from './championStats';
+import { newCamp, type CampData } from './campState';
 
 const BEST_KEY = 'holdfast.best';
 const TIMBER_KEY = 'holdfast.timber';
@@ -31,6 +32,7 @@ export interface RunSnapshot {
   eraCleared: boolean;
   outpostSecured: boolean;
   champHireSceneSeen: boolean;
+  camp: CampData | null;
 }
 
 export class Run {
@@ -52,6 +54,7 @@ export class Run {
   eraCleared = false;
   outpostSecured = false;
   champHireSceneSeen = false;
+  camp: CampData | null = null;
   lastGateHpBeforeRepair: number = TUNING.gateHp;
 
   static resume(): Run | null {
@@ -61,6 +64,7 @@ export class Run {
     Object.assign(run, snap);
     run.hero = heroStats(run.perks);
     run.nightKills = { hero: 0, defense: 0, champion: 0 };
+    if (run.eraCleared && !run.camp) run.camp = newCamp();
     return run;
   }
 
@@ -77,6 +81,7 @@ export class Run {
       eraCleared: this.eraCleared,
       outpostSecured: this.outpostSecured,
       champHireSceneSeen: this.champHireSceneSeen,
+      camp: this.camp,
     };
     save(RUN_KEY, snap);
   }
@@ -167,10 +172,18 @@ export class Run {
     this.streak = 0;
   }
 
+  usesCampDay(): boolean {
+    return this.eraCleared;
+  }
+
   holdNight(): number {
     this.settleChamp();
     const heldNight = this.night;
-    if (heldNight === TUNING.eraClearNight) this.eraCleared = true;
+    if (heldNight === TUNING.eraClearNight) {
+      this.eraCleared = true;
+      this.outpostSecured = true;
+      if (!this.camp) this.camp = newCamp();
+    }
     this.lastGateHpBeforeRepair = this.hp;
     const bonus = Math.max(0, Math.round(this.hp)) * TUNING.nightBonusPerHp;
     this.score += bonus;
@@ -198,19 +211,19 @@ export class Run {
     }
   }
 
+  /** Starting timber after graduation — enough to raise one shelter. */
+  seedCampTimber(): void {
+    if (!this.camp) return;
+    if (this.camp.dawns === 0 && this.timber < 12) this.timber = 12;
+    save(TIMBER_KEY, this.timber);
+  }
+
   canPushCamp(): boolean {
-    return this.eraCleared && !this.outpostSecured && !!this.champ && this.gold >= TUNING.campPushGold;
+    return false;
   }
 
   doCampPush(): string {
-    if (!this.canPushCamp()) return '';
-    this.gold -= TUNING.campPushGold;
-    this.outpostSecured = true;
-    const haul = TUNING.campPushTimber;
-    this.timber += haul;
-    save(TIMBER_KEY, this.timber);
-    this.persist();
-    return `${this.champ?.name ?? 'Your company'} takes the raid camp — +${haul} timber. First outpost and shelter claimed.`;
+    return '';
   }
 
   saveBest(): { previous: Best; isNew: boolean } {

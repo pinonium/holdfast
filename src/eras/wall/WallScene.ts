@@ -16,6 +16,7 @@ import { wavesForNight, nightSpeed, nightHp } from './waves';
 import { Run } from './run';
 import { showCard } from './cards';
 import { DayScreen, type DaySummary } from './dayScreen';
+import { CampDayScreen } from './campDayScreen';
 import { exposeForTests } from './testHook';
 import { paintNightBack } from './scenery';
 import { firstPlayIntro, storyBeat, champDeedLine } from './narrative';
@@ -24,7 +25,9 @@ import { LevelUpPick } from './levelUp';
 import { newChamp } from './championStats';
 import { power } from './difficulty';
 import { GateVisual } from './gateVisual';
-import { captainNightIntro, eraGraduation } from './eraFlow';
+import { captainNightIntro } from './eraFlow';
+import { CampTurrets } from './campTurrets';
+import { applyCampDebug, campDebugDaySummary } from './campBoot';
 
 type Phase = 'card' | 'night' | 'paused' | 'day' | 'over';
 
@@ -36,6 +39,8 @@ export class WallScene extends Phaser.Scene {
   spawner!: Spawner;
   defenses!: Defenses;
   day: DayScreen | null = null;
+  campDay: CampDayScreen | null = null;
+  campTurrets!: CampTurrets;
   levelUp: LevelUpPick | null = null;
   champion: FieldChampion | null = null;
   phase: Phase = 'card';
@@ -53,6 +58,7 @@ export class WallScene extends Phaser.Scene {
   create(data: { run?: Run; autostart?: boolean }): void {
     this.run = data.run ?? Run.resume() ?? new Run();
     this.day = null;
+    this.campDay = null;
     this.levelUp = null;
     this.champion = null;
     this.pendingDaySummary = null;
@@ -69,11 +75,14 @@ export class WallScene extends Phaser.Scene {
         this.run.eraCleared = true;
         this.run.outpostSecured = true;
       }
+      const timber = urlNumber('timber');
+      if (timber) this.run.timber = timber;
+      if (applyCampDebug(this.run)) this.testChampion(urlNumber('champ') ?? 3);
     }
     this.run.startNight();
     const waves = wavesForNight(this.run.night);
 
-    paintNightBack(this, this.run.eraCleared, this.run.outpostSecured);
+    paintNightBack(this, this.run.eraCleared, this.run.outpostSecured, this.run.camp);
     this.gateVis = new GateVisual(this);
     this.gateVis.refresh(this.run.hp);
     this.spawner = new Spawner(waves);
@@ -84,6 +93,8 @@ export class WallScene extends Phaser.Scene {
     this.autoBow = new AutoBow(this.bow);
     this.defenses = new Defenses(this, this.enemies, this.shots, onHit, (x) => this.champion?.rateAt(x) ?? 1);
     this.defenses.build(this.run.slots);
+    this.campTurrets = new CampTurrets(this, this.enemies, this.shots, onHit);
+    this.campTurrets.sync(this.run.camp);
     if (this.run.champ) this.champion = new FieldChampion(this, this.run, this.enemies, (e, r) => onHit(e, r, 'champion'));
     this.hud = new Hud(this, this.run, !!this.run.champ);
     this.track = new WaveTrack(this, waves, this.spawner);
@@ -96,7 +107,12 @@ export class WallScene extends Phaser.Scene {
     this.watchTab();
     exposeForTests(this);
 
-    if (data.autostart) this.phase = 'night';
+    if (applyCampDebug(this.run) && !data.run) {
+      this.phase = 'day';
+      this.setCombatVisible(false);
+      this.pendingDaySummary = campDebugDaySummary(this.run);
+      this.openDay(this.run.hp, this.run.hp);
+    } else if (data.autostart) this.phase = 'night';
     else this.intro();
   }
 
@@ -106,6 +122,7 @@ export class WallScene extends Phaser.Scene {
     this.enemies.tailMult = this.spawner.tailBoost;
     for (const kind of this.spawner.update(dt)) this.enemies.spawn(kind);
     this.defenses.update(dt);
+    this.campTurrets.update(dt);
     this.champion?.update(dt);
     this.enemies.update(dt);
     this.bow.update(dt);
@@ -207,18 +224,15 @@ export class WallScene extends Phaser.Scene {
       champName: c?.name,
       deed: c && (k.champion > 0 || c.wounded || this.run.champRested) ? deed : undefined,
     };
-  const showDay = () => {
-      this.setCombatVisible(false);
-      this.openDay(beforeHp, afterHp);
-    };
-    if (held === TUNING.eraClearNight) eraGraduation(this, c?.name, showDay);
-    else showDay();
+    if (held === TUNING.eraClearNight) {
+      this.run.seedCampTimber();
+    }
+    this.setCombatVisible(false);
+    this.openDay(beforeHp, afterHp);
   }
 
   private setCombatVisible(on: boolean): void {
-    this.hud.setVisible(on);
-    this.gateVis.setVisible(on);
-    this.track?.setVisible?.(on);
+    [this.hud, this.gateVis, this.track].forEach((o) => o?.setVisible?.(on));
   }
 
   private openDay(beforeHp: number, afterHp: number): void {
@@ -231,9 +245,15 @@ export class WallScene extends Phaser.Scene {
       return;
     }
     const summary = this.pendingDaySummary!;
-    this.day = new DayScreen(this, this.run, summary, beforeHp, afterHp, () => this.defenses.build(this.run.slots), () =>
-      this.scene.restart({ run: this.run, autostart: true }),
-    );
+    const next = () => {
+      this.campTurrets.sync(this.run.camp);
+      this.scene.restart({ run: this.run, autostart: true });
+    };
+    if (this.run.usesCampDay()) {
+      this.campDay = new CampDayScreen(this, this.run, summary, beforeHp, afterHp, next);
+    } else {
+      this.day = new DayScreen(this, this.run, summary, beforeHp, afterHp, () => this.defenses.build(this.run.slots), next);
+    }
   }
 
   private testChampion(level: number | undefined): void {

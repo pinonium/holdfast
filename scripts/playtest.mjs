@@ -55,11 +55,30 @@ const BUILD_PLAN = [
   [1, 'archer', 3], [2, 'archer', 3], [0, 'bolt', 3], [3, 'archer', 3],
 ];
 
+async function campShop(b) {
+  return await b.page.evaluate(() => {
+    const st = window.holdfast.state();
+    const cd = window.holdfast.campDay;
+    if (!st.camp || !cd) return false;
+    const plots = st.camp.plots;
+    const order = ['lumber', 'tower', 'shelter'];
+    for (const kind of order) {
+      const plot = plots.find((p) => !p.building || (p.building === kind && p.level < 2));
+      if (!plot) continue;
+      cd.selectPlot(plot.id);
+      if (cd.build(kind)) return true;
+    }
+    return false;
+  });
+}
+
 async function shop(b, strategy) {
   await b.page.evaluate(({ strategy, CARD_PREF, BUILD_PLAN }) => {
+    const st = window.holdfast.state();
+    if (st.camp) return;
     const d = window.holdfast.day;
     if (!d?.offers) return;
-    const s = window.holdfast.state();
+    const s = st;
     const best = () => {
       const o = d.offers();
       if (!o?.length) return 0;
@@ -126,14 +145,25 @@ async function play(b, kind, hooks = {}) {
     }
     if (s.phase === 'day') {
       if (hooks.onDay) await hooks.onDay(s);
-      for (let t = 0; t < 8 && !(await b.state()).day?.offers; t++) {
-        await b.tap(225, 400);
-        await sleep(350);
+      const st0 = await b.state();
+      if (!st0.camp) {
+        for (let t = 0; t < 8 && !(await b.state()).day?.offers; t++) {
+          await b.tap(225, 400);
+          await sleep(350);
+        }
+        await shop(b, kind);
+      } else {
+        for (let t = 0; t < 6; t++) {
+          if (!(await campShop(b))) break;
+          await sleep(200);
+        }
       }
-      await shop(b, kind);
       if (hooks.afterShop) await hooks.afterShop(s);
       await sleep(550);
-      await b.touchTap(225, await b.page.evaluate(() => window.holdfast.day.doneY()));
+      await b.touchTap(
+        225,
+        await b.page.evaluate(() => (window.holdfast.state().camp ? window.holdfast.campDay.doneY() : window.holdfast.day.doneY())),
+      );
       await sleep(400);
       continue;
     }
