@@ -34,6 +34,11 @@ export class Defenses {
     this.lines = scene.add.graphics().setDepth(5);
   }
 
+  setVisible(visible: boolean): void {
+    this.lines.setVisible(visible);
+    this.looks.forEach((l) => (l as unknown as Phaser.GameObjects.Components.Visible).setVisible(visible));
+  }
+
   /** (Re)draw every slot from the run's build list. */
   build(slots: (Built | null)[]): void {
     this.looks.forEach((l) => l.destroy());

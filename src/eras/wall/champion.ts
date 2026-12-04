@@ -148,4 +148,9 @@ export class Champion {
     this.aura.fillStyle(CHAMP_COLOR, 0.07).fillRect(this.x - C.bannerRange, TUNING.gateY - 4, C.bannerRange * 2, 60);
     this.aura.lineStyle(1, CHAMP_COLOR, 0.45).strokeRect(this.x - C.bannerRange, TUNING.gateY - 4, C.bannerRange * 2, 60);
   }
+
+  setVisible(visible: boolean): void {
+    this.root.setVisible(visible);
+    this.aura.setVisible(visible);
+  }
 }

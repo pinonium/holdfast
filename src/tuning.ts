@@ -99,7 +99,6 @@ export const TUNING = {
 
   // --- Era II camp builder (dawns after Night 10) ---
   camp: {
-    gateRepairGold: 4, // per HP restored when tapping the gate on the camp map
     plots: {
       // cleared ground north of the gate — tap to build
       base: [
@@ -116,13 +115,17 @@ export const TUNING = {
         { x: 295, y: 400 },
       ] as const,
     },
-    phase1Builds: 2, // unlock 2 more plots after this many structures placed
-    phase2Builds: 4, // unlock last plots + palisade
-    shelter: { gold: [28, 0], timber: [10, 14], goldPerDawn: [6, 12] },
-    lumber: { gold: [18, 0], timber: [0, 0], timberPerDawn: [8, 14] },
-    tower: { gold: [45, 35], timber: [12, 10], interval: [1.4, 1.05], damage: [2, 3], range: 380, aimSec: 0.18, boltSpeed: 920 },
-    palisadeTimber: 20,
-    palisadeGold: 15,
+    phase1Builds: 1, // unlock side plots after the first structure
+    phase2Builds: 3, // unlock rear plots
+    palisadeMinBuilds: 3, // can ring the hamlet once three buildings stand
+    upkeepGold: 5, // per building each camp dawn
+    palisadeUpkeep: 8,
+    gateRepairGold: 6,
+    shelter: { gold: [42, 28], timber: [14, 18], goldPerDawn: [4, 7] },
+    lumber: { gold: [34, 22], timber: [0, 10], timberPerDawn: [5, 9] },
+    tower: { gold: [58, 48], timber: [16, 14], interval: [1.35, 1.0], damage: [2, 4], range: 420, aimSec: 0.16, boltSpeed: 980 },
+    palisadeTimber: 28,
+    palisadeGold: 38,
   },
 
   // --- Champion (hired on the Day screen; fights on the field in front of the wall) ---

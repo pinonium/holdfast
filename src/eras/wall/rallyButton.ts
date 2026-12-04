@@ -15,6 +15,7 @@ export class RallyButton {
   private fill: Phaser.GameObjects.Rectangle;
   private label: Phaser.GameObjects.Text;
   private wasReady = false;
+  private parts: Phaser.GameObjects.GameObject[];
 
   constructor(
     private scene: Phaser.Scene,
@@ -28,11 +29,16 @@ export class RallyButton {
       .text(B.x, B.y, '', { fontFamily: FONT, fontSize: '15px', color: '#ffffff', fontStyle: 'bold', align: 'center' })
       .setOrigin(0.5)
       .setDepth(32);
-    scene.add
+    const nameTag = scene.add
       .text(B.x, B.y - B.h / 2 - 8, name, { fontFamily: FONT, fontSize: '10px', color: '#d6b3ff' })
       .setOrigin(0.5)
       .setDepth(32);
+    this.parts = [this.box, this.fill, this.label, nameTag];
     this.box.setInteractive().on('pointerdown', () => onPress());
+  }
+
+  setVisible(visible: boolean): void {
+    this.parts.forEach((p) => (p as unknown as Phaser.GameObjects.Components.Visible).setVisible(visible));
   }
 
   /** `cd` seconds left of `cdMax`; `state` overrides the label when the Champion can't answer. */

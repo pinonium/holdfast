@@ -15,6 +15,7 @@ export class WaveTrack {
   private marker: Phaser.GameObjects.Rectangle;
   private segs: Phaser.GameObjects.Rectangle[] = [];
   private bar: Phaser.GameObjects.Rectangle;
+  private decor: Phaser.GameObjects.GameObject[] = [];
 
   constructor(scene: Phaser.Scene, waves: Wave[], spawner: Spawner) {
     this.bar = scene.add.rectangle(0, 0, WIDTH, 54, 0x0d0e11, 0.85).setOrigin(0).setDepth(30);
@@ -27,11 +28,14 @@ export class WaveTrack {
       let ix = x + 10;
       for (const [kind, n] of Object.entries(w.mix) as [EnemyKind, number][]) {
         if (!n) continue;
-        makeLook(scene, kind, ix, Y - 5, 0.42).root.setDepth(31);
-        scene.add
-          .text(ix, Y + 12, String(n), { fontFamily: FONT, fontSize: '10px', color: '#9aa0aa' })
-          .setOrigin(0.5)
-          .setDepth(31);
+        const icon = makeLook(scene, kind, ix, Y - 5, 0.42).root.setDepth(31);
+        this.decor.push(icon);
+        this.decor.push(
+          scene.add
+            .text(ix, Y + 12, String(n), { fontFamily: FONT, fontSize: '10px', color: '#9aa0aa' })
+            .setOrigin(0.5)
+            .setDepth(31),
+        );
         ix += Math.max(14, TUNING[kind].radius * 0.84 + 6);
       }
     });
@@ -48,5 +52,6 @@ export class WaveTrack {
     this.bar.setVisible(visible);
     this.marker.setVisible(visible);
     this.segs.forEach((s) => s.setVisible(visible));
+    this.decor.forEach((d) => (d as unknown as Phaser.GameObjects.Components.Visible).setVisible(visible));
   }
 }

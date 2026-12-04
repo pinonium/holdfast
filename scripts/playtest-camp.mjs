@@ -46,6 +46,7 @@ async function open(query) {
   await b.shot('camp-build-picker');
   const goldBefore = (await b.state()).gold;
   const timberBefore = (await b.state()).timber;
+  await b.eval(() => window.holdfast.campDay.selectPlot(0));
   const builtShelter = await b.eval(() => window.holdfast.campDay.build('shelter'));
   check('shelter builds on plot', builtShelter);
   const s1 = await b.state();
@@ -118,7 +119,7 @@ async function open(query) {
 }
 
 {
-  const b = await open('?camp=1&champ=3&gold=800&timber=80');
+  const b = await open('?camp=1&champ=3&gold=900&timber=120');
   await sleep(600);
   for (const step of [
     [0, 'shelter'],
@@ -126,26 +127,18 @@ async function open(query) {
     [2, 'tower'],
     [0, 'shelter'],
   ]) {
-    const [id, kind] = step;
-    await b.eval(
-      ([plotId, k]) => {
-        window.holdfast.campDay.selectPlot(plotId);
-        window.holdfast.campDay.build(k);
-      },
-      [id, kind],
-    );
-    await sleep(150);
+    await b.eval(([plotId, k]) => {
+      window.holdfast.campDay.selectPlot(plotId);
+      window.holdfast.campDay.build(k);
+    }, step);
+    await sleep(200);
   }
-  await b.eval(() => window.holdfast.campDay.done());
-  await b.page.waitForFunction(() => window.holdfast.state().phase === 'night');
-  await b.eval(() => window.holdfast.debug.skipNight());
-  for (let i = 0; i < 6 && (await b.state()).phase !== 'day'; i++) {
-    await b.tap(225, 400);
-    await sleep(400);
-  }
-  await sleep(500);
+  await b.eval(() => window.holdfast.campDay.tryPalisade?.() ?? window.holdfast.campDay.palisade());
+  await sleep(400);
   await b.shot('camp-grown-dawn');
-  check('second camp dawn (grown)', (await b.state()).camp?.dawns >= 2);
+  const grown = await b.state();
+  check('grown dawn has palisade', grown.camp?.palisade);
+  check('grown dawn has 5+ plots', (grown.camp?.plots?.length ?? 0) >= 5);
 }
 
 const failed = checks.filter((c) => !c.ok);

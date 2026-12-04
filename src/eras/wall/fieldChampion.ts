@@ -17,6 +17,7 @@ export class FieldChampion {
   readonly unit: Champion | null = null;
   readonly ai: ChampionAI | null = null;
   private button: RallyButton;
+  private restLabel: Phaser.GameObjects.Text | null = null;
 
   constructor(
     private scene: Phaser.Scene,
@@ -29,7 +30,7 @@ export class FieldChampion {
       this.unit = new Champion(scene, data);
       this.ai = new ChampionAI(this.unit, enemies, onHit, () => this.fell(), run.eraCleared || run.outpostSecured);
     } else {
-      scene.add
+      this.restLabel = scene.add
         .text(TUNING.champion.rallyBtn.x, TUNING.gateY - 66, `${data.name} rests\nin the keep`, { fontFamily: FONT, fontSize: '11px', color: '#d6b3ff', align: 'center' })
         .setOrigin(0.5)
         .setDepth(9)
@@ -37,6 +38,13 @@ export class FieldChampion {
     }
     this.button = new RallyButton(scene, data.name, () => this.rally());
     this.updateButton();
+  }
+
+  /** Hide field champion + rally UI during camp dawns. */
+  setVisible(visible: boolean): void {
+    this.button.setVisible(visible);
+    this.restLabel?.setVisible(visible);
+    this.unit?.setVisible(visible);
   }
 
   rally(): boolean {

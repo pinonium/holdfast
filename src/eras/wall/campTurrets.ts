@@ -22,7 +22,7 @@ export class CampTurrets {
   private lines: Phaser.GameObjects.Graphics;
 
   constructor(
-    scene: Phaser.Scene,
+    private scene: Phaser.Scene,
     private enemies: Enemies,
     private shots: Projectiles,
     _onHit: (e: Enemy, r: HitResult, owner: Owner) => void,
@@ -76,6 +76,8 @@ export class CampTurrets {
       });
       t.cooldown = cfg.interval[lv] ?? 1.4;
       t.target = null;
+      const flash = this.scene.add.circle(t.x, t.y - 28, 14, 0xffe066, 0.85).setDepth(8);
+      this.scene.tweens.add({ targets: flash, scale: 2.2, alpha: 0, duration: 160, onComplete: () => flash.destroy() });
     }
   }
 

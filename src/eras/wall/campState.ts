@@ -79,24 +79,26 @@ export function buildOnPlot(camp: CampData, plotId: number, kind: CampBuilding, 
 export function raisePalisade(camp: CampData, gold: number, timber: number): boolean {
   if (camp.palisade) return false;
   const n = builtCount(camp.plots);
-  if (n < C.phase2Builds) return false;
+  if (n < C.palisadeMinBuilds) return false;
   if (gold < C.palisadeGold || timber < C.palisadeTimber) return false;
   camp.palisade = true;
   return true;
 }
 
-/** Called at the start of each camp dawn — lumber and shelter income. */
-export function campDawnIncome(camp: CampData): { gold: number; timber: number } {
-  let gold = 0;
+/** Called at the start of each camp dawn — harvest, then hamlet upkeep. */
+export function campDawnIncome(camp: CampData): { netGold: number; timber: number; harvestGold: number; upkeep: number } {
+  let harvestGold = 0;
   let timber = 0;
   for (const p of camp.plots) {
     if (!p.building || p.level < 1) continue;
     const lv = p.level - 1;
-    if (p.building === 'shelter') gold += C.shelter.goldPerDawn[lv] ?? 0;
+    if (p.building === 'shelter') harvestGold += C.shelter.goldPerDawn[lv] ?? 0;
     if (p.building === 'lumber') timber += C.lumber.timberPerDawn[lv] ?? 0;
   }
+  const upkeep = builtCount(camp.plots) * C.upkeepGold + (camp.palisade ? C.palisadeUpkeep : 0);
+  const netGold = harvestGold - upkeep;
   camp.dawns++;
-  return { gold, timber };
+  return { netGold, timber, harvestGold, upkeep };
 }
 
 export function activeTowers(camp: CampData): { x: number; y: number; level: number }[] {

@@ -109,7 +109,7 @@ export class WallScene extends Phaser.Scene {
 
     if (applyCampDebug(this.run) && !data.run) {
       this.phase = 'day';
-      this.setCombatVisible(false);
+      this.setCampDawnMode(true);
       this.pendingDaySummary = campDebugDaySummary(this.run);
       this.openDay(this.run.hp, this.run.hp);
     } else if (data.autostart) this.phase = 'night';
@@ -227,12 +227,19 @@ export class WallScene extends Phaser.Scene {
     if (held === TUNING.eraClearNight) {
       this.run.seedCampTimber();
     }
-    this.setCombatVisible(false);
+    if (this.run.usesCampDay()) this.setCampDawnMode(true);
+    else this.setCombatVisible(false);
     this.openDay(beforeHp, afterHp);
   }
 
   private setCombatVisible(on: boolean): void {
     [this.hud, this.gateVis, this.track].forEach((o) => o?.setVisible?.(on));
+  }
+
+  private setCampDawnMode(on: boolean): void {
+    this.setCombatVisible(!on);
+    this.defenses.setVisible(!on);
+    this.champion?.setVisible(!on);
   }
 
   private openDay(beforeHp: number, afterHp: number): void {
